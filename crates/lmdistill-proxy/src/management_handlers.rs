@@ -1,0 +1,317 @@
+use actix_web::{web, HttpResponse, Error as ActixError};
+use lmdistill_core::TenantId;
+use crate::app_state::AppState;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// Response for cluster list
+#[derive(Debug, Serialize)]
+pub struct ClusterListResponse {
+    pub clusters: Vec<ClusterInfo>,
+    pub total: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ClusterInfo {
+    pub id: String,
+    pub label: String,
+    pub size: usize,
+    pub complexity_score: f32,
+    pub recommended_model: String,
+    pub estimated_savings: f64,
+    pub priority_score: f32,
+    pub keywords: Vec<String>,
+}
+
+/// Response for tenant list
+#[derive(Debug, Serialize)]
+pub struct TenantListResponse {
+    pub tenants: Vec<TenantInfo>,
+    pub total: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TenantInfo {
+    pub id: String,
+    pub name: String,
+    pub mode: String,
+    pub routing_enabled: bool,
+}
+
+/// Request to trigger clustering
+#[derive(Debug, Deserialize)]
+pub struct TriggerClusteringRequest {
+    pub tenant_id: String,
+}
+
+/// Response for triggered clustering
+#[derive(Debug, Serialize)]
+pub struct TriggerClusteringResponse {
+    pub status: String,
+    pub message: String,
+    pub tenant_id: String,
+}
+
+/// Stats response for A/B testing
+#[derive(Debug, Serialize)]
+pub struct ABTestingStatsResponse {
+    pub tenant_id: String,
+    pub total_requests: usize,
+    pub routing_breakdown: RoutingBreakdown,
+    pub performance_metrics: PerformanceMetrics,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RoutingBreakdown {
+    pub pattern_routed: usize,
+    pub embedding_routed: usize,
+    pub fallback: usize,
+    pub bypass: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PerformanceMetrics {
+    pub avg_latency_ms: f64,
+    pub p95_latency_ms: f64,
+    pub p99_latency_ms: f64,
+}
+
+/// GET /api/clusters
+/// List all discovered clusters for a tenant
+pub async fn list_clusters(
+    query: web::Query<TenantQuery>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let tenant_id = TenantId::new(&query.tenant_id);
+
+    let clusters = state
+        .metadata_store
+        .list_clusters(&tenant_id)
+        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+
+    let cluster_infos: Vec<ClusterInfo> = clusters
+        .iter()
+        .map(|c| ClusterInfo {
+            id: c.id.clone(),
+            label: c.label.clone(),
+            size: c.size,
+            complexity_score: c.complexity_score,
+            recommended_model: c.recommended_model.clone(),
+            estimated_savings: c.estimated_savings,
+            priority_score: c.priority_score,
+            keywords: c.keywords.clone(),
+        })
+        .collect();
+
+    let total = cluster_infos.len();
+
+    Ok(HttpResponse::Ok().json(ClusterListResponse {
+        clusters: cluster_infos,
+        total,
+    }))
+}
+
+/// GET /api/clusters/:cluster_id
+/// Get detailed information about a specific cluster
+pub async fn get_cluster(
+    path: web::Path<(String,)>,
+    query: web::Query<TenantQuery>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let cluster_id = &path.0;
+    let tenant_id = TenantId::new(&query.tenant_id);
+
+    let cluster = state
+        .metadata_store
+        .get_cluster(&tenant_id, cluster_id)
+        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .ok_or_else(|| actix_web::error::ErrorNotFound("Cluster not found"))?;
+
+    Ok(HttpResponse::Ok().json(cluster))
+}
+
+/// POST /api/clusters/trigger
+/// Trigger clustering analysis for a tenant
+pub async fn trigger_clustering(
+    body: web::Json<TriggerClusteringRequest>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let tenant_id = TenantId::new(&body.tenant_id);
+
+    // Verify tenant exists
+    state
+        .metadata_store
+        .get_tenant(&tenant_id)
+        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
+
+    // TODO: Send message to worker orchestrator to trigger clustering
+    // For now, just return success
+    tracing::info!("Clustering triggered for tenant: {}", body.tenant_id);
+
+    Ok(HttpResponse::Ok().json(TriggerClusteringResponse {
+        status: "accepted".to_string(),
+        message: "Clustering job queued".to_string(),
+        tenant_id: body.tenant_id.clone(),
+    }))
+}
+
+/// GET /api/tenants
+/// List all tenants
+pub async fn list_tenants(
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let tenants = state
+        .metadata_store
+        .list_tenants()
+        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+
+    let tenant_infos: Vec<TenantInfo> = tenants
+        .iter()
+        .map(|t| TenantInfo {
+            id: t.id.0.clone(),
+            name: t.name.clone(),
+            mode: format!("{:?}", t.mode),
+            routing_enabled: t.routing_enabled,
+        })
+        .collect();
+
+    let total = tenant_infos.len();
+
+    Ok(HttpResponse::Ok().json(TenantListResponse {
+        tenants: tenant_infos,
+        total,
+    }))
+}
+
+/// GET /api/tenants/:tenant_id
+/// Get detailed tenant configuration
+pub async fn get_tenant(
+    path: web::Path<(String,)>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let tenant_id = TenantId::new(&path.0);
+
+    let tenant = state
+        .metadata_store
+        .get_tenant(&tenant_id)
+        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
+
+    // Redact sensitive information (API keys)
+    let sanitized = serde_json::json!({
+        "id": tenant.id.0,
+        "name": tenant.name,
+        "mode": tenant.mode,
+        "routing_enabled": tenant.routing_enabled,
+        "routing_threshold": tenant.routing_threshold,
+        "redaction_policy": tenant.redaction_policy,
+        "created_at": tenant.created_at,
+        "updated_at": tenant.updated_at,
+        "providers": tenant.provider_credentials.keys().collect::<Vec<_>>(),
+    });
+
+    Ok(HttpResponse::Ok().json(sanitized))
+}
+
+/// GET /api/stats/ab-testing
+/// Get A/B testing statistics for a tenant
+pub async fn ab_testing_stats(
+    query: web::Query<TenantQuery>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let tenant_id = TenantId::new(&query.tenant_id);
+
+    // Verify tenant exists
+    state
+        .metadata_store
+        .get_tenant(&tenant_id)
+        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
+
+    // Get recent observations to compute stats
+    let observations = state
+        .observation_store
+        .get_recent(&tenant_id, 1000)
+        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+
+    // Compute routing breakdown
+    let mut pattern_count = 0;
+    let mut embedding_count = 0;
+    let mut fallback_count = 0;
+    let mut bypass_count = 0;
+
+    let mut latencies: Vec<u64> = Vec::new();
+
+    for obs in &observations {
+        match obs.metadata.routing_strategy {
+            lmdistill_core::RoutingStrategy::Pattern => pattern_count += 1,
+            lmdistill_core::RoutingStrategy::Embedding => embedding_count += 1,
+            lmdistill_core::RoutingStrategy::Fallback => fallback_count += 1,
+            lmdistill_core::RoutingStrategy::Bypass => bypass_count += 1,
+            _ => {}
+        }
+
+        if let Some(latency) = obs.metadata.latency_ms {
+            latencies.push(latency);
+        }
+    }
+
+    // Compute latency percentiles
+    latencies.sort();
+    let avg_latency = if !latencies.is_empty() {
+        latencies.iter().sum::<u64>() as f64 / latencies.len() as f64
+    } else {
+        0.0
+    };
+
+    let p95_idx = (latencies.len() as f64 * 0.95) as usize;
+    let p99_idx = (latencies.len() as f64 * 0.99) as usize;
+
+    let p95_latency = latencies.get(p95_idx).copied().unwrap_or(0) as f64;
+    let p99_latency = latencies.get(p99_idx).copied().unwrap_or(0) as f64;
+
+    Ok(HttpResponse::Ok().json(ABTestingStatsResponse {
+        tenant_id: query.tenant_id.clone(),
+        total_requests: observations.len(),
+        routing_breakdown: RoutingBreakdown {
+            pattern_routed: pattern_count,
+            embedding_routed: embedding_count,
+            fallback: fallback_count,
+            bypass: bypass_count,
+        },
+        performance_metrics: PerformanceMetrics {
+            avg_latency_ms: avg_latency,
+            p95_latency_ms: p95_latency,
+            p99_latency_ms: p99_latency,
+        },
+    }))
+}
+
+/// Query parameter for tenant ID
+#[derive(Debug, Deserialize)]
+pub struct TenantQuery {
+    pub tenant_id: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_cluster_info_serialization() {
+        let info = ClusterInfo {
+            id: "test".to_string(),
+            label: "Test Cluster".to_string(),
+            size: 100,
+            complexity_score: 0.5,
+            recommended_model: "gpt-4o-mini".to_string(),
+            estimated_savings: 100.0,
+            priority_score: 0.8,
+            keywords: vec!["test".to_string()],
+        };
+
+        let json = serde_json::to_string(&info).unwrap();
+        assert!(json.contains("Test Cluster"));
+    }
+}

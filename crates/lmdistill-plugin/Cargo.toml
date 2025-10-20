@@ -1,0 +1,19 @@
+[package]
+name = "lmdistill-plugin"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+lmdistill-core = { path = "../lmdistill-core" }
+serde.workspace = true
+serde_json.workspace = true
+rhai.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+prometheus.workspace = true
+parking_lot.workspace = true

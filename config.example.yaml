@@ -1,0 +1,69 @@
+# LMDistill Configuration Example
+
+# Server configuration
+server:
+  bind: "127.0.0.1:8000"
+  workers: 4
+
+# Storage configuration
+storage:
+  metadata_path: "data/metadata"
+  observations_path: "data/observations"
+
+# Routing configuration
+routing:
+  enabled: true
+  similarity_threshold: 0.85
+  embedding_cache_size: 10000
+
+  # Pattern-based routing (fast path)
+  patterns:
+    - name: "sentiment"
+      pattern: "(?i)(sentiment|classify.*emotion|positive|negative)"
+      model: "gpt-4o-mini-ft-sentiment"
+
+    - name: "translation"
+      pattern: "(?i)(translate|translation)"
+      model: "gpt-4o-mini-ft-translate"
+
+# Plugin configuration
+plugins:
+  enabled: false
+  paths:
+    - plugins/litellm_pricing.rhai
+    - plugins/judge_override.rhai
+  hooks:
+    model_switch_policy:
+      - litellm_pricing::advisor
+    judge_override:
+      - judge_override::custom_rules
+
+# Tenant configurations
+tenants:
+  # Default tenant
+  default:
+    name: "Default Tenant"
+    mode: "observation"  # observation, analysis, ab_testing, production
+    routing_enabled: false
+    routing_threshold: 0.85
+    redaction_policy: "redacted"  # full, redacted, embeddings_only, hashed
+
+    provider_credentials:
+      openai:
+        api_key: "${OPENAI_API_KEY}"
+        base_url: "https://api.openai.com/v1"
+
+  # Example production tenant
+  production:
+    name: "Production Tenant"
+    mode: "production"
+    routing_enabled: true
+    routing_threshold: 0.90
+    redaction_policy: "redacted"
+
+    provider_credentials:
+      openai:
+        api_key: "${OPENAI_API_KEY}"
+
+      anthropic:
+        api_key: "${ANTHROPIC_API_KEY}"

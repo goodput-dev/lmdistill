@@ -1,0 +1,151 @@
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+/// LMDistill - Automated LLM Model Distillation Proxy
+#[derive(Parser, Debug)]
+#[command(name = "lmdistill")]
+#[command(version, about, long_about = None)]
+pub struct Cli {
+    /// Configuration file path
+    #[arg(short, long, default_value = "config.yaml", env = "LMDISTILL_CONFIG")]
+    pub config: PathBuf,
+
+    /// Log level
+    #[arg(short, long, default_value = "info", env = "RUST_LOG")]
+    pub log_level: String,
+
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Commands {
+    /// Run proxy server only
+    Proxy {
+        /// Bind address
+        #[arg(short, long, default_value = "127.0.0.1:8000")]
+        bind: String,
+    },
+
+    /// Run worker only
+    Worker {
+        /// Worker type: cluster, judge, finetune, snapshot, all
+        #[arg(short, long, default_value = "all")]
+        worker_type: WorkerType,
+
+        /// Proxy address to connect to
+        #[arg(short, long, default_value = "127.0.0.1:8000")]
+        proxy: String,
+    },
+
+    /// Run all components (proxy + workers) - forks processes
+    AllInOne {
+        /// Bind address for proxy
+        #[arg(short, long, default_value = "127.0.0.1:8000")]
+        bind: String,
+
+        /// Number of worker processes to fork
+        #[arg(short, long, default_value = "2")]
+        num_workers: usize,
+    },
+
+    /// Cluster management commands
+    Cluster {
+        #[command(subcommand)]
+        action: ClusterAction,
+    },
+
+    /// Plugin management commands
+    Plugin {
+        #[command(subcommand)]
+        action: PluginAction,
+    },
+}
+
+#[derive(Debug, Clone, clap::ValueEnum)]
+pub enum WorkerType {
+    /// Clustering worker (HDBSCAN)
+    Cluster,
+    /// Judge worker (LLM-as-Judge)
+    Judge,
+    /// Fine-tuning orchestrator
+    Finetune,
+    /// Snapshot exporter
+    Snapshot,
+    /// All worker types
+    All,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ClusterAction {
+    /// List all clusters for a tenant
+    List {
+        /// Tenant ID
+        #[arg(short, long)]
+        tenant: String,
+    },
+
+    /// Show cluster details
+    Show {
+        /// Tenant ID
+        #[arg(short, long)]
+        tenant: String,
+
+        /// Cluster ID
+        #[arg(short, long)]
+        cluster: String,
+    },
+
+    /// Run clustering analysis
+    Analyze {
+        /// Tenant ID
+        #[arg(short, long)]
+        tenant: String,
+    },
+
+    /// Delete a cluster
+    Delete {
+        /// Tenant ID
+        #[arg(short, long)]
+        tenant: String,
+
+        /// Cluster ID
+        #[arg(short, long)]
+        cluster: String,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum PluginAction {
+    /// List loaded plugins
+    List,
+
+    /// Load a plugin script
+    Load {
+        /// Plugin name
+        #[arg(short, long)]
+        name: String,
+
+        /// Plugin script path
+        #[arg(short, long)]
+        path: PathBuf,
+
+        /// Hook type to register
+        #[arg(short = 'k', long)]
+        hook: String,
+    },
+
+    /// Reload a plugin (hot reload)
+    Reload {
+        /// Plugin name
+        #[arg(short, long)]
+        name: String,
+    },
+
+    /// Unload a plugin
+    Unload {
+        /// Plugin name
+        #[arg(short, long)]
+        name: String,
+    },
+}

@@ -1,0 +1,76 @@
+[workspace]
+members = [
+    "crates/lmdistill-proxy",
+    "crates/lmdistill-core",
+    "crates/lmdistill-storage",
+    "crates/lmdistill-router",
+    "crates/lmdistill-plugin",
+    "crates/lmdistill-worker",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["LMDistill Contributors"]
+license = "MIT"
+repository = "https://github.com/yourusername/lmdistill-rs"
+
+[workspace.dependencies]
+# Async runtime
+tokio = { version = "1.42", features = ["full"] }
+tokio-util = "0.7"
+
+# Web framework
+actix-web = "4.9"
+actix-cors = "0.7"
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+rkyv = "0.8"
+
+# Storage
+sled = "0.34"
+
+# Embeddings and vector search
+fastembed = "4.3"
+usearch = "2.16"
+
+# Scripting
+rhai = { version = "1.20", features = ["sync", "serde", "metadata"] }
+
+# HTTP client
+reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
+
+# Messaging
+nng = "1.0"
+
+# Clustering
+linfa = "0.7"
+linfa-clustering = "0.7"
+ndarray = "0.16"
+
+# Logging and metrics
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+prometheus = "0.13"
+
+# Error handling
+anyhow = "1.0"
+thiserror = "2.0"
+
+# Utilities
+uuid = { version = "1.11", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+dashmap = "6.1"
+parking_lot = "0.12"
+serde_yaml = "0.9"
+regex = "1.11"
+notify = "6.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

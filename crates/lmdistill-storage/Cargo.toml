@@ -1,0 +1,18 @@
+[package]
+name = "lmdistill-storage"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+lmdistill-core = { path = "../lmdistill-core" }
+serde.workspace = true
+serde_json.workspace = true
+rkyv.workspace = true
+sled.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+chrono.workspace = true

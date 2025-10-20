@@ -1,0 +1,28 @@
+[package]
+name = "lmdistill-worker"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+lmdistill-core = { path = "../lmdistill-core" }
+lmdistill-storage = { path = "../lmdistill-storage" }
+lmdistill-router = { path = "../lmdistill-router" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+nng.workspace = true
+linfa.workspace = true
+linfa-clustering.workspace = true
+ndarray.workspace = true
+reqwest.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile = "3.12"
+uuid = { version = "1.11", features = ["v4"] }

@@ -1,0 +1,22 @@
+[package]
+name = "lmdistill-router"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+lmdistill-core = { path = "../lmdistill-core" }
+lmdistill-storage = { path = "../lmdistill-storage" }
+serde.workspace = true
+serde_json.workspace = true
+fastembed.workspace = true
+usearch.workspace = true
+tokio.workspace = true
+dashmap.workspace = true
+parking_lot.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+lru = "0.12"
+regex.workspace = true

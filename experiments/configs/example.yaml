@@ -1,0 +1,106 @@
+# Example LMDistill Experiment Configuration
+# This demonstrates end-to-end automated model distillation
+
+name: sentiment_classification_distillation
+version: 1.0
+seed: 42
+description: "End-to-end distillation experiment for sentiment classification"
+
+# Pipeline stages to run
+pipeline:
+  - collect       # Data collection
+  - discover      # Semantic clustering
+  - generate_dataset  # Training data generation
+  - finetune      # Model fine-tuning
+  - evaluate      # Quality validation
+  - deploy        # A/B testing
+  - analyze       # Results analysis
+
+# Data collection configuration
+data:
+  source: "collected_data.db"  # DuckDB file or connection string
+  date_range: ["2024-10-01", "2024-10-07"]
+  min_samples: 1000
+  sample_rate: 1.0  # 100% sampling for research
+
+# Discovery (clustering) configuration
+discovery:
+  embedding_model: "all-MiniLM-L6-v2"  # Sentence transformer model
+  clustering_algorithm: "hdbscan"  # hdbscan, kmeans, dbscan
+  min_cluster_size: 100
+  labeling_model: "gpt-4o-mini"  # Model for cluster labeling
+  
+  # Optional: manual cluster selection
+  # clusters_to_process: ["sentiment", "summarization"]
+
+# Dataset generation configuration
+dataset:
+  sampling_strategy: "diverse"  # diverse, random, representative
+  max_samples: 1000
+  validation_split: 0.2
+  format: "openai"  # openai, anthropic, huggingface
+
+# Fine-tuning configuration
+finetuning:
+  provider: "openai"  # openai, anthropic, together
+  base_model: "gpt-4o-mini-2024-07-18"
+  
+  hyperparameters:
+    n_epochs: 3
+    learning_rate_multiplier: 1.0
+    batch_size: null  # null = auto
+  
+  # For ablation studies
+  # dataset_sizes: [100, 500, 1000, 5000]
+
+# Evaluation configuration
+evaluation:
+  judge_model: "gpt-4o-mini"
+  n_samples: 200  # Number of test samples
+  
+  criteria:
+    correctness: true
+    completeness: true
+    format: true
+  
+  # Optional: human evaluation
+  # human_eval:
+  #   enabled: false
+  #   n_samples: 100
+
+# Deployment (A/B testing) configuration
+deployment:
+  initial_traffic_split: 0.1  # Start at 10%
+  duration_days: 7
+  
+  promotion_criteria:
+    min_judgments: 1000
+    min_pass_rate: 0.95
+    min_avg_score: 0.90
+    max_p_value: 0.05
+  
+  rollout_stages: [0.1, 0.5, 1.0]
+  wait_between_stages_hours: 24
+
+# Analysis configuration
+analysis:
+  plots:
+    - cluster_distribution
+    - cost_vs_quality
+    - learning_curves
+    - ab_test_timeline
+  
+  exports:
+    - latex
+    - markdown
+    - json
+  
+  statistical_tests:
+    - significance
+    - effect_size
+
+# Output configuration
+output:
+  results_dir: "experiments/results"
+  save_artifacts: true  # Save all intermediate artifacts
+  log_level: "INFO"
