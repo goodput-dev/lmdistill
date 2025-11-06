@@ -263,7 +263,7 @@ impl WorkerOrchestrator {
                 bus.publish(&WorkerJobMessage::ClusteringJob {
                     tenant_id,
                     priority: 5,
-                })?;
+                }).await?;
             }
         } else {
             // Use local channel
@@ -282,7 +282,7 @@ impl WorkerOrchestrator {
                 bus.publish(&WorkerJobMessage::FineTuningJob {
                     tenant_id,
                     cluster_id,
-                })?;
+                }).await?;
             }
         } else {
             // Use local channel

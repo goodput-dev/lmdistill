@@ -4,6 +4,7 @@ mod management_handlers;
 mod metrics;
 mod app_state;
 mod cli;
+mod cli_handlers;
 mod modes;
 mod config;
 mod config_watcher;
@@ -71,14 +72,12 @@ async fn main() -> Result<()> {
 
         Commands::Cluster { action } => {
             tracing::info!("Cluster command: {:?}", action);
-            // TODO: Implement cluster management
-            println!("Cluster management not yet implemented");
+            cli_handlers::handle_cluster_command(action, &cli.api_url).await?;
         }
 
         Commands::Plugin { action } => {
             tracing::info!("Plugin command: {:?}", action);
-            // TODO: Implement plugin management
-            println!("Plugin management not yet implemented");
+            cli_handlers::handle_plugin_command(action, &cli.api_url).await?;
         }
     }
 

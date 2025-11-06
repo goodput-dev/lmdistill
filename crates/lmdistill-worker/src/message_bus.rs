@@ -1,8 +1,12 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use lmdistill_core::TenantId;
+use async_nng::AsyncSocket;
 use nng::{Socket, Protocol};
+use nng::options::Options;
 use std::time::Duration;
+use tokio::sync::Mutex;
+use std::sync::Arc;
 
 /// Message types for worker communication via NNG
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -34,16 +38,16 @@ pub enum WorkerJobMessage {
 }
 
 /// Message bus for distributed worker coordination
-/// Uses NNG (nanomsg-next-generation) for inter-process communication
+/// Uses async-nng (nanomsg-next-generation) for inter-process communication
 pub struct MessageBus {
     /// Publisher socket for broadcasting jobs
-    publisher: Option<Socket>,
+    publisher: Option<Arc<Mutex<AsyncSocket>>>,
     /// Subscriber socket for receiving jobs
-    subscriber: Option<Socket>,
+    subscriber: Option<Arc<Mutex<AsyncSocket>>>,
     /// Push socket for load-balanced job distribution
-    push: Option<Socket>,
+    push: Option<Arc<Mutex<AsyncSocket>>>,
     /// Pull socket for receiving distributed jobs
-    pull: Option<Socket>,
+    pull: Option<Arc<Mutex<AsyncSocket>>>,
     /// Base address for NNG endpoints
     base_addr: String,
 }
@@ -62,7 +66,7 @@ impl MessageBus {
 
     /// Initialize as publisher (proxy mode)
     /// Publishes job events to all subscribers
-    pub fn init_publisher(&mut self) -> Result<()> {
+    pub async fn init_publisher(&mut self) -> Result<()> {
         let socket = Socket::new(Protocol::Pub0)
             .map_err(|e| anyhow::anyhow!("Failed to create publisher socket: {:?}", e))?;
 
@@ -71,27 +75,31 @@ impl MessageBus {
             .map_err(|e| anyhow::anyhow!("Failed to bind publisher socket: {:?}", e))?;
 
         tracing::info!("NNG publisher listening on: {}", addr);
-        self.publisher = Some(socket);
+        self.publisher = Some(Arc::new(Mutex::new(AsyncSocket::try_from(socket)?)));
         Ok(())
     }
 
     /// Initialize as subscriber (worker mode)
     /// Subscribes to job events from publisher
-    pub fn init_subscriber(&mut self) -> Result<()> {
+    pub async fn init_subscriber(&mut self) -> Result<()> {
         let socket = Socket::new(Protocol::Sub0)
             .map_err(|e| anyhow::anyhow!("Failed to create subscriber socket: {:?}", e))?;
+
+        // Subscribe to all messages
+        socket.set_opt::<nng::options::protocol::pubsub::Subscribe>(b"".to_vec())
+            .map_err(|e| anyhow::anyhow!("Failed to subscribe: {:?}", e))?;
 
         let addr = format!("{}/jobs", self.base_addr);
         socket.dial(&addr)
             .map_err(|e| anyhow::anyhow!("Failed to connect subscriber socket: {:?}", e))?;
 
         tracing::info!("NNG subscriber connected to: {}", addr);
-        self.subscriber = Some(socket);
+        self.subscriber = Some(Arc::new(Mutex::new(AsyncSocket::try_from(socket)?)));
         Ok(())
     }
 
     /// Initialize push socket for load-balanced distribution (proxy mode)
-    pub fn init_push(&mut self) -> Result<()> {
+    pub async fn init_push(&mut self) -> Result<()> {
         let socket = Socket::new(Protocol::Push0)
             .map_err(|e| anyhow::anyhow!("Failed to create push socket: {:?}", e))?;
 
@@ -100,12 +108,12 @@ impl MessageBus {
             .map_err(|e| anyhow::anyhow!("Failed to bind push socket: {:?}", e))?;
 
         tracing::info!("NNG push socket listening on: {}", addr);
-        self.push = Some(socket);
+        self.push = Some(Arc::new(Mutex::new(AsyncSocket::try_from(socket)?)));
         Ok(())
     }
 
     /// Initialize pull socket for receiving work (worker mode)
-    pub fn init_pull(&mut self) -> Result<()> {
+    pub async fn init_pull(&mut self) -> Result<()> {
         let socket = Socket::new(Protocol::Pull0)
             .map_err(|e| anyhow::anyhow!("Failed to create pull socket: {:?}", e))?;
 
@@ -114,31 +122,36 @@ impl MessageBus {
             .map_err(|e| anyhow::anyhow!("Failed to connect pull socket: {:?}", e))?;
 
         tracing::info!("NNG pull socket connected to: {}", addr);
-        self.pull = Some(socket);
+        self.pull = Some(Arc::new(Mutex::new(AsyncSocket::try_from(socket)?)));
         Ok(())
     }
 
     /// Publish a job message (broadcast to all subscribers)
-    pub fn publish(&self, message: &WorkerJobMessage) -> Result<()> {
+    pub async fn publish(&self, message: &WorkerJobMessage) -> Result<()> {
         let publisher = self.publisher.as_ref()
             .ok_or_else(|| anyhow::anyhow!("Publisher not initialized"))?;
 
         let serialized = serde_json::to_vec(message)
             .map_err(|e| anyhow::anyhow!("Failed to serialize message: {}", e))?;
 
-        publisher.send(&serialized)
-            .map_err(|e| anyhow::anyhow!("Failed to send message: {:?}", e))?;
+        let nng_msg = nng::Message::from(&serialized[..]);
+
+        let mut sock = publisher.lock().await;
+        sock.send(nng_msg, Some(Duration::from_millis(100))).await
+            .map_err(|(_, e)| anyhow::anyhow!("Failed to send message: {:?}", e))?;
 
         tracing::debug!("Published message: {:?}", message);
         Ok(())
     }
 
-    /// Receive a job message from subscription (non-blocking)
-    pub fn receive(&self, _timeout: Duration) -> Result<Option<WorkerJobMessage>> {
+    /// Receive a job message from subscription with timeout
+    pub async fn receive(&self, timeout: Duration) -> Result<Option<WorkerJobMessage>> {
         let subscriber = self.subscriber.as_ref()
             .ok_or_else(|| anyhow::anyhow!("Subscriber not initialized"))?;
 
-        match subscriber.try_recv() {
+        let mut sock = subscriber.lock().await;
+
+        match sock.receive(Some(timeout)).await {
             Ok(msg) => {
                 let message: WorkerJobMessage = serde_json::from_slice(&msg)
                     .map_err(|e| anyhow::anyhow!("Failed to deserialize message: {}", e))?;
@@ -146,34 +159,42 @@ impl MessageBus {
                 tracing::debug!("Received message: {:?}", message);
                 Ok(Some(message))
             }
-            Err(_) => {
-                // No message available
+            Err(nng::Error::TimedOut) => {
+                // Timeout - no message available
                 Ok(None)
+            }
+            Err(e) => {
+                Err(anyhow::anyhow!("Failed to receive message: {:?}", e))
             }
         }
     }
 
     /// Push a job for load-balanced distribution
-    pub fn push_job(&self, message: &WorkerJobMessage) -> Result<()> {
+    pub async fn push_job(&self, message: &WorkerJobMessage) -> Result<()> {
         let push = self.push.as_ref()
             .ok_or_else(|| anyhow::anyhow!("Push socket not initialized"))?;
 
         let serialized = serde_json::to_vec(message)
             .map_err(|e| anyhow::anyhow!("Failed to serialize message: {}", e))?;
 
-        push.send(&serialized)
-            .map_err(|e| anyhow::anyhow!("Failed to push job: {:?}", e))?;
+        let nng_msg = nng::Message::from(&serialized[..]);
+
+        let mut sock = push.lock().await;
+        sock.send(nng_msg, Some(Duration::from_millis(100))).await
+            .map_err(|(_, e)| anyhow::anyhow!("Failed to push job: {:?}", e))?;
 
         tracing::debug!("Pushed job: {:?}", message);
         Ok(())
     }
 
-    /// Pull a job from the work queue (non-blocking)
-    pub fn pull_job(&self, _timeout: Duration) -> Result<Option<WorkerJobMessage>> {
+    /// Pull a job from the work queue with timeout
+    pub async fn pull_job(&self, timeout: Duration) -> Result<Option<WorkerJobMessage>> {
         let pull = self.pull.as_ref()
             .ok_or_else(|| anyhow::anyhow!("Pull socket not initialized"))?;
 
-        match pull.try_recv() {
+        let mut sock = pull.lock().await;
+
+        match sock.receive(Some(timeout)).await {
             Ok(msg) => {
                 let message: WorkerJobMessage = serde_json::from_slice(&msg)
                     .map_err(|e| anyhow::anyhow!("Failed to deserialize message: {}", e))?;
@@ -181,9 +202,12 @@ impl MessageBus {
                 tracing::debug!("Pulled job: {:?}", message);
                 Ok(Some(message))
             }
-            Err(_) => {
-                // No job available
+            Err(nng::Error::TimedOut) => {
+                // Timeout - no job available
                 Ok(None)
+            }
+            Err(e) => {
+                Err(anyhow::anyhow!("Failed to pull job: {:?}", e))
             }
         }
     }
@@ -216,18 +240,18 @@ impl Drop for MessageBus {
 }
 
 /// Helper to create proxy-side message bus
-pub fn create_proxy_bus(base_addr: &str) -> Result<MessageBus> {
+pub async fn create_proxy_bus(base_addr: &str) -> Result<MessageBus> {
     let mut bus = MessageBus::new(base_addr.to_string());
-    bus.init_publisher()?;
-    bus.init_push()?;
+    bus.init_publisher().await?;
+    bus.init_push().await?;
     Ok(bus)
 }
 
 /// Helper to create worker-side message bus
-pub fn create_worker_bus(base_addr: &str) -> Result<MessageBus> {
+pub async fn create_worker_bus(base_addr: &str) -> Result<MessageBus> {
     let mut bus = MessageBus::new(base_addr.to_string());
-    bus.init_subscriber()?;
-    bus.init_pull()?;
+    bus.init_subscriber().await?;
+    bus.init_pull().await?;
     Ok(bus)
 }
 
@@ -326,12 +350,12 @@ mod tests {
         assert!(bus.pull.is_none());
     }
 
-    #[test]
-    fn test_create_proxy_bus_helper() {
+    #[tokio::test]
+    async fn test_create_proxy_bus_helper() {
         // Test that create_proxy_bus creates publisher and push sockets
         // Note: This test requires unique IPC paths to avoid conflicts
         let addr = format!("ipc:///tmp/lmdistill-test-{}", std::process::id());
-        let result = create_proxy_bus(&addr);
+        let result = create_proxy_bus(&addr).await;
 
         // This might fail if NNG initialization fails, which is OK in test environment
         // Just verify the function exists and returns a result

@@ -879,4 +879,4 @@ See related documentation:
 - [Routing Logic](ROUTING.md) - Detailed routing decisions
 - [Latency Analysis](LATENCY.md) - Performance deep dive
 - [Original Motivation](PROXY_MOTIVATION.md) - Why we built this
-- [Rhai Plugin Design](../RHAI_PLUGIN_DESIGN.md) - Extensibility hooks for partners
+- [Rhai Plugin Design](../architecture/RHAI_PLUGIN_DESIGN.md) - Extensibility hooks for partners

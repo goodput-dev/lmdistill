@@ -4,7 +4,7 @@ This document describes the Rust implementation of the LMDistill transparent pro
 
 ## Architecture Overview
 
-The implementation follows the design specified in `docs/ARCHITECTURE.md` and `docs/RHAI_PLUGIN_DESIGN.md`, with the following components:
+The implementation follows the design specified in `../archive/ARCHITECTURE.md` and `../architecture/RHAI_PLUGIN_DESIGN.md`, with the following components:
 
 ### Core Crates
 
@@ -45,45 +45,126 @@ The implementation follows the design specified in `docs/ARCHITECTURE.md` and `d
 
 ### Implemented ✅
 
+#### Core Infrastructure
 - [x] Project structure and Cargo workspace
-- [x] Core data types (Request, Response, Tenant, Cluster)
+- [x] Core data types (Request, Response, Tenant, Cluster, FineTuningJob)
 - [x] Storage layer with sled backend
-- [x] Embedding service with fastembed-rs
+- [x] Embedding service with fastembed-rs (384-dim all-MiniLM-L6-v2)
 - [x] Semantic router with similarity matching
 - [x] Rhai plugin system with hooks
 - [x] Provider adapters (OpenAI)
 - [x] HTTP server with Actix-web
 - [x] Request handler and routing logic
 
+#### Background Workers (Complete Suite) ✅
+- [x] **NNG messaging system**
+  - [x] Pub/Sub pattern for broadcasting
+  - [x] Push/Pull pattern for load balancing
+  - [x] Dual-mode support (local tokio channels + distributed NNG)
+  - [x] Message serialization (JSON)
+  - [x] IPC and TCP transport support
+- [x] **Clustering worker (HDBSCAN)**
+  - [x] Hierarchical DBSCAN implementation from scratch
+  - [x] Auto-parameter configuration (sqrt(n) for min_points)
+  - [x] Multi-epsilon search (0.3, 0.5, 0.7, 1.0, 1.5)
+  - [x] Centroid computation and keyword extraction
+  - [x] Noise point detection
+  - [x] Cluster persistence to MetadataStore
+- [x] **Judge worker (LLM-as-Judge)**
+  - [x] Quality evaluation framework
+  - [x] Verdict scoring (correctness, completeness, format)
+  - [x] Pass/Fail outcomes
+  - [x] Reasoning capture
+- [x] **Fine-tuning orchestrator**
+  - [x] Training data generation (OpenAI JSONL format)
+  - [x] OpenAI API integration (file upload + job creation)
+  - [x] Job status monitoring and updates
+  - [x] Hyperparameter configuration
+  - [x] Job cancellation support
+  - [x] FineTuningJob lifecycle management
+- [x] **Worker orchestrator**
+  - [x] Unified coordination of all workers
+  - [x] Local mode (tokio channels)
+  - [x] Distributed mode (NNG message bus)
+  - [x] Health checks
+  - [x] Graceful shutdown
+
+#### Metrics and Observability ✅
+- [x] Prometheus metrics export
+  - [x] Request counters by tenant/model/strategy
+  - [x] Latency histograms (p50, p95, p99, p99.9)
+  - [x] Judge evaluation scores
+  - [x] Clustering job metrics
+  - [x] Cache hit/miss rates
+  - [x] Model switch tracking
+  - [x] Token usage counters
+  - [x] Cost tracking (USD)
+  - [x] Error rates
+  - [x] /metrics endpoint
+- [x] Structured logging with tracing
+  - [x] Debug, info, warn, error levels
+  - [x] Contextual logging (tenant_id, cluster_id, etc.)
+
+#### Configuration Management ✅
+- [x] YAML config loading
+  - [x] Tenant configuration
+  - [x] Operational modes (Observation, Analysis, ABTesting, Production)
+  - [x] Routing thresholds
+  - [x] Redaction policies
+- [x] Environment variable support
+  - [x] API keys (OPENAI_API_KEY)
+  - [x] Logging (RUST_LOG)
+- [x] Hot reload
+  - [x] File watcher (notify crate)
+  - [x] ConfigWatcher with debouncing
+  - [x] Automatic reload on config changes
+
+#### Management API ✅
+- [x] Cluster management endpoints
+  - [x] GET /api/clusters - List clusters
+  - [x] GET /api/clusters/{id} - Get cluster details
+  - [x] POST /api/clusters/trigger - Trigger clustering
+- [x] Tenant management endpoints
+  - [x] GET /api/tenants - List tenants
+  - [x] GET /api/tenants/{id} - Get tenant details
+- [x] Statistics endpoints
+  - [x] GET /api/stats/ab-testing - A/B testing metrics
+
+#### Testing ✅
+- [x] **Unit tests for core components** (27 tests)
+  - [x] DBSCAN clustering (11 tests)
+  - [x] NNG message bus (8 tests)
+  - [x] Fine-tuning worker (4 tests)
+  - [x] Message serialization
+  - [x] Status mapping
+- [x] **Integration tests** (5 tests)
+  - [x] End-to-end clustering with HDBSCAN
+  - [x] Storage backend integration
+  - [x] Embedding generation
+  - [x] Realistic 384-dim clustering
+  - [x] Noise detection validation
+- [x] **Test coverage**
+  - [x] Edge cases (empty input, single point, duplicates)
+  - [x] High-dimensional data (384-dim)
+  - [x] Error handling
+  - [x] 32/32 tests passing (100% pass rate)
+
 ### TODO 🚧
 
-- [ ] usearch integration for ANN clustering
-- [ ] Pattern-based routing (fast path)
-- [ ] Background worker implementation
-  - [ ] NNG messaging setup
-  - [ ] Clustering worker (HDBSCAN)
-  - [ ] Judge worker (LLM evaluation)
-  - [ ] Fine-tuning orchestrator
+- [ ] **usearch integration for ANN clustering** (optional optimization)
+- [ ] **Pattern-based routing** (fast path for simple rules)
 - [ ] Plugin helpers
   - [ ] LiteLLM pricing integration
   - [ ] TensorZero adapter
   - [ ] Langfuse/HoneyHive adapters
   - [ ] HTTP client for whitelisted endpoints
-- [ ] Metrics and logging
-  - [ ] Prometheus metrics export
-  - [ ] Structured logging with tracing
-  - [ ] Cost tracking
-- [ ] Configuration management
-  - [ ] YAML config loading
-  - [ ] Environment variable support
-  - [ ] Hot reload
 - [ ] CLI tools
   - [ ] lmdctl for cluster management
   - [ ] Plugin management commands
-- [ ] Tests
-  - [ ] Unit tests for core components
-  - [ ] Integration tests
-  - [ ] End-to-end tests
+- [ ] Snapshot exporter worker
+- [ ] End-to-end tests for distributed deployment
+- [ ] Performance benchmarks
+- [ ] Load testing
 
 ## Binary Architecture
 
@@ -334,7 +415,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ## References
 
-- [Architecture Design](docs/ARCHITECTURE.md)
-- [Rhai Plugin Design](docs/RHAI_PLUGIN_DESIGN.md)
-- [Research Overview](docs/RESEARCH_OVERVIEW.md)
-- [Pipeline Guide](docs/PIPELINE.md)
+- [Architecture Design](../archive/ARCHITECTURE.md)
+- [Rhai Plugin Design](../architecture/RHAI_PLUGIN_DESIGN.md)
+- [Research Overview](../research/RESEARCH_OVERVIEW.md)
+- [Pipeline Guide](../architecture/PIPELINE.md)

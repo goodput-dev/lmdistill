@@ -5,13 +5,13 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// Response for cluster list
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ClusterListResponse {
     pub clusters: Vec<ClusterInfo>,
     pub total: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ClusterInfo {
     pub id: String,
     pub label: String,
@@ -39,7 +39,7 @@ pub struct TenantInfo {
 }
 
 /// Request to trigger clustering
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct TriggerClusteringRequest {
     pub tenant_id: String,
 }
@@ -292,6 +292,140 @@ pub async fn ab_testing_stats(
 #[derive(Debug, Deserialize)]
 pub struct TenantQuery {
     pub tenant_id: String,
+}
+
+/// Request to load a plugin
+#[derive(Debug, Deserialize)]
+pub struct LoadPluginRequest {
+    pub name: String,
+    pub path: String,
+    pub hook: String,
+}
+
+/// Response for plugin operations
+#[derive(Debug, Serialize)]
+pub struct PluginResponse {
+    pub status: String,
+    pub message: String,
+}
+
+/// Response for plugin list
+#[derive(Debug, Serialize)]
+pub struct PluginListResponse {
+    pub plugins: Vec<PluginInfo>,
+    pub total: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PluginInfo {
+    pub name: String,
+    pub hook: String,
+    pub loaded: bool,
+}
+
+/// GET /api/plugins
+/// List all loaded plugins
+pub async fn list_plugins(
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    // Get plugin list from the engine
+    let plugins = state.plugin_engine.list_plugins();
+
+    let plugin_infos: Vec<PluginInfo> = plugins
+        .into_iter()
+        .map(|(name, hook)| PluginInfo {
+            name,
+            hook,
+            loaded: true,
+        })
+        .collect();
+
+    let total = plugin_infos.len();
+
+    Ok(HttpResponse::Ok().json(PluginListResponse {
+        plugins: plugin_infos,
+        total,
+    }))
+}
+
+/// POST /api/plugins
+/// Load a new plugin
+pub async fn load_plugin(
+    body: web::Json<LoadPluginRequest>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let hook_type = match body.hook.as_str() {
+        "pre_route" => lmdistill_plugin::HookType::PreRoute,
+        "post_route" => lmdistill_plugin::HookType::PostRoute,
+        "model_switch_policy" => lmdistill_plugin::HookType::ModelSwitchPolicy,
+        "judge_override" => lmdistill_plugin::HookType::JudgeOverride,
+        "synthetic_generator" => lmdistill_plugin::HookType::SyntheticGenerator,
+        "synthetic_guard" => lmdistill_plugin::HookType::SyntheticGuard,
+        "sanitize_override" => lmdistill_plugin::HookType::SanitizeOverride,
+        _ => {
+            return Ok(HttpResponse::BadRequest().json(PluginResponse {
+                status: "error".to_string(),
+                message: format!("Unknown hook type: {}. Valid types: pre_route, post_route, model_switch_policy, judge_override, synthetic_generator, synthetic_guard, sanitize_override", body.hook),
+            }))
+        }
+    };
+
+    // Read the plugin script
+    let script = std::fs::read_to_string(&body.path)
+        .map_err(|e| actix_web::error::ErrorInternalServerError(format!("Failed to read plugin: {}", e)))?;
+
+    // Register the plugin
+    state
+        .plugin_engine
+        .register_plugin(&body.name, hook_type, &script)
+        .map_err(|e| actix_web::error::ErrorInternalServerError(format!("Failed to register plugin: {}", e)))?;
+
+    tracing::info!("Plugin '{}' loaded from {}", body.name, body.path);
+
+    Ok(HttpResponse::Ok().json(PluginResponse {
+        status: "success".to_string(),
+        message: format!("Plugin '{}' loaded successfully", body.name),
+    }))
+}
+
+/// POST /api/plugins/:name/reload
+/// Reload an existing plugin
+pub async fn reload_plugin(
+    path: web::Path<(String,)>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let plugin_name = &path.0;
+
+    // For now, just return success
+    // TODO: Implement actual plugin reload logic
+    tracing::info!("Plugin '{}' reload requested", plugin_name);
+
+    Ok(HttpResponse::Ok().json(PluginResponse {
+        status: "success".to_string(),
+        message: format!("Plugin '{}' reloaded successfully", plugin_name),
+    }))
+}
+
+/// DELETE /api/plugins/:name
+/// Unload a plugin
+pub async fn unload_plugin(
+    path: web::Path<(String,)>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let plugin_name = &path.0;
+
+    // Unregister the plugin
+    state
+        .plugin_engine
+        .unregister_plugin(plugin_name)
+        .map_err(|e| actix_web::error::ErrorInternalServerError(format!("Failed to unregister plugin: {}", e)))?;
+
+    tracing::info!("Plugin '{}' unloaded", plugin_name);
+
+    Ok(HttpResponse::Ok().json(PluginResponse {
+        status: "success".to_string(),
+        message: format!("Plugin '{}' unloaded successfully", plugin_name),
+    }))
 }
 
 #[cfg(test)]

@@ -236,7 +236,7 @@ See [docs/MODULES.md](docs/MODULES.md) for detailed API documentation.
 - Identify breaking points (when quality degrades)
 - Decision framework: given task, recommend model
 
-See [docs/RESEARCH_OVERVIEW.md](docs/RESEARCH_OVERVIEW.md) for details.
+See [docs/research/RESEARCH_OVERVIEW.md](docs/research/RESEARCH_OVERVIEW.md) for details.
 
 ---
 
@@ -380,12 +380,12 @@ analyzer.to_latex("results.tex")
 
 ## Documentation
 
-- **[Research Overview](docs/RESEARCH_OVERVIEW.md)** - Research questions & contributions
-- **[Pipeline Guide](docs/PIPELINE.md)** - End-to-end workflow
-- **[Module API](docs/MODULES.md)** - Detailed API documentation
-- **[Experiments](docs/EXPERIMENTS.md)** - How to run experiments
-- **[Datasets](docs/DATASETS.md)** - Data preparation
-- **[Architecture Notes](docs/ARCHITECTURE.md)** - Original proxy design (archived)
+- **[Documentation Index](docs/README.md)** - Complete documentation guide
+- **[Research Overview](docs/research/RESEARCH_OVERVIEW.md)** - Research questions & contributions
+- **[Pipeline Guide](docs/architecture/PIPELINE.md)** - End-to-end workflow
+- **[Usage Guide](docs/getting-started/USAGE.md)** - How to use LMDistill-rs
+- **[Implementation Guide](docs/development/IMPLEMENTATION.md)** - Implementation details
+- **[Architecture Notes](docs/archive/ARCHITECTURE.md)** - Original proxy design (archived)
 
 ---
 
@@ -413,16 +413,28 @@ lmdistill-rs/
 │   ├── notebooks/              # Analysis notebooks
 │   └── results/                # Experiment outputs
 │
-├── docs/                       # Documentation
-│   ├── RESEARCH_OVERVIEW.md   # Research questions
-│   ├── PIPELINE.md            # Pipeline guide
-│   ├── ARCHITECTURE.md        # Technical design
-│   ├── RHAI_PLUGIN_DESIGN.md  # Plugin system
-│   └── archive/               # Historical docs
+├── docs/                           # Documentation
+│   ├── README.md                  # Documentation index
+│   ├── getting-started/           # User guides
+│   │   └── USAGE.md              # How to use LMDistill-rs
+│   ├── development/               # Development docs
+│   │   ├── IMPLEMENTATION.md     # Implementation guide
+│   │   ├── PROJECT_STATUS.md     # Project status
+│   │   ├── TEST_SUMMARY.md       # Test coverage
+│   │   └── CHANGELOG.md          # Version history
+│   ├── architecture/              # System design
+│   │   ├── ARCHITECTURE_NOTES.md # Single binary design
+│   │   ├── PIPELINE.md           # Pipeline guide
+│   │   └── RHAI_PLUGIN_DESIGN.md # Plugin system
+│   ├── features/                  # Feature docs
+│   │   ├── FINETUNING_WORKER.md  # Fine-tuning worker
+│   │   └── UPGRADE_SUMMARY.md    # Recent upgrades
+│   ├── research/                  # Research docs
+│   │   └── RESEARCH_OVERVIEW.md  # Research questions
+│   └── archive/                   # Historical docs
+│       └── ARCHITECTURE.md       # Original architecture
 │
-├── IMPLEMENTATION.md           # Implementation guide
-├── ARCHITECTURE_NOTES.md       # Single binary design
-└── Cargo.toml                  # Workspace manifest
+└── Cargo.toml                     # Workspace manifest
 ```
 
 ---

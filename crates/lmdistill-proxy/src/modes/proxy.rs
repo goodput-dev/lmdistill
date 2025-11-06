@@ -130,6 +130,11 @@ pub async fn run_proxy_mode_with_config_path(
             .route("/api/tenants", web::get().to(crate::management_handlers::list_tenants))
             .route("/api/tenants/{tenant_id}", web::get().to(crate::management_handlers::get_tenant))
             .route("/api/stats/ab-testing", web::get().to(crate::management_handlers::ab_testing_stats))
+            // Plugin management API endpoints
+            .route("/api/plugins", web::get().to(crate::management_handlers::list_plugins))
+            .route("/api/plugins", web::post().to(crate::management_handlers::load_plugin))
+            .route("/api/plugins/{name}/reload", web::post().to(crate::management_handlers::reload_plugin))
+            .route("/api/plugins/{name}", web::delete().to(crate::management_handlers::unload_plugin))
     })
     .bind(bind)?
     .run()

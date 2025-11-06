@@ -12,6 +12,7 @@ lmdistill-router = { path = "../lmdistill-router" }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+async-nng.workspace = true
 nng.workspace = true
 linfa.workspace = true
 linfa-clustering.workspace = true

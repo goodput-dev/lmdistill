@@ -44,6 +44,7 @@ rhai = { version = "1.20", features = ["sync", "serde", "metadata"] }
 reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
 
 # Messaging
+async-nng = "0.2"
 nng = "1.0"
 
 # Clustering
@@ -68,6 +69,7 @@ parking_lot = "0.12"
 serde_yaml = "0.9"
 regex = "1.11"
 notify = "6.1"
+url = "2.5"
 
 [profile.release]
 opt-level = 3

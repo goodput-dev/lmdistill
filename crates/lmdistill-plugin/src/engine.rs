@@ -189,6 +189,56 @@ impl PluginEngine {
     pub fn metrics(&self) -> Arc<PluginMetrics> {
         Arc::clone(&self.metrics)
     }
+
+    /// Register a plugin from script content (combined load + hook registration)
+    pub fn register_plugin(&self, name: &str, hook_type: HookType, script: &str) -> Result<()> {
+        // Compile the script
+        let ast = self.engine
+            .compile(script)
+            .map_err(|e| Error::PluginError(format!("Failed to compile script: {}", e)))?;
+
+        self.scripts.write().insert(name.to_string(), Arc::new(ast));
+
+        // Register the hook
+        self.register_hook(hook_type, name.to_string());
+
+        tracing::info!("Registered plugin '{}' for hook {:?}", name, hook_type);
+        Ok(())
+    }
+
+    /// List all loaded plugins with their hook types
+    pub fn list_plugins(&self) -> Vec<(String, String)> {
+        let hooks = self.hooks.read();
+        let mut result = Vec::new();
+
+        for (hook_type, scripts) in hooks.iter() {
+            for script in scripts {
+                result.push((script.clone(), format!("{:?}", hook_type)));
+            }
+        }
+
+        result
+    }
+
+    /// Unregister a plugin (remove from hooks and scripts)
+    pub fn unregister_plugin(&self, name: &str) -> Result<()> {
+        // Remove from scripts
+        let mut scripts = self.scripts.write();
+        if scripts.remove(name).is_none() {
+            return Err(Error::PluginError(format!("Plugin not found: {}", name)));
+        }
+        drop(scripts);
+
+        // Remove from all hook registrations
+        let mut hooks = self.hooks.write();
+        for (_hook_type, script_names) in hooks.iter_mut() {
+            script_names.retain(|s| s != name);
+        }
+        drop(hooks);
+
+        tracing::info!("Unregistered plugin: {}", name);
+        Ok(())
+    }
 }
 
 impl Default for PluginEngine {

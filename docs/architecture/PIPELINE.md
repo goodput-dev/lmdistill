@@ -399,4 +399,4 @@ deployment:
 
 - See [MODULES.md](MODULES.md) for detailed API documentation
 - See [EXPERIMENTS.md](EXPERIMENTS.md) for running experiments
-- See [RESEARCH_OVERVIEW.md](RESEARCH_OVERVIEW.md) for research questions
+- See [RESEARCH_OVERVIEW.md](../research/RESEARCH_OVERVIEW.md) for research questions
