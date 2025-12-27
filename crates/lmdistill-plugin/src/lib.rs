@@ -9,3 +9,6 @@ pub use engine::PluginEngine;
 pub use hooks::*;
 pub use context::*;
 pub use http_client::PluginHttpClient;
+
+// Re-export rhai for consumers that need to work with hook results
+pub use rhai;

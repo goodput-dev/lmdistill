@@ -2,9 +2,10 @@ use anyhow::Result;
 use crate::cli::WorkerType;
 use crate::config::Config;
 use lmdistill_storage::{SledBackend, MetadataStore, ObservationStore};
-use lmdistill_worker::{ClusteringWorker, JudgeWorker};
+use lmdistill_worker::{ClusteringWorker, JudgeWorker, JudgeJob, FineTuningWorker};
 use lmdistill_core::TenantId;
 use std::sync::Arc;
+use std::env;
 
 /// Run in worker mode - background processing only
 pub async fn run_worker_mode(worker_type: WorkerType, proxy_addr: &str, config: Config) -> Result<()> {
@@ -27,19 +28,48 @@ pub async fn run_worker_mode(worker_type: WorkerType, proxy_addr: &str, config: 
 
     match worker_type {
         WorkerType::Cluster => {
-            tracing::info!("Initializing clustering worker...");
-            let worker = ClusteringWorker::new(
-                Arc::clone(&metadata_store),
-                Arc::clone(&observation_store),
-                Arc::clone(&embeddings),
-            );
+            run_clustering_worker(metadata_store, observation_store, embeddings).await?;
+        }
 
-            // Run clustering periodically
-            let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(300)); // 5 minutes
+        WorkerType::Judge => {
+            run_judge_worker(metadata_store, observation_store).await?;
+        }
 
-            loop {
-                interval.tick().await;
+        WorkerType::Finetune => {
+            run_finetuning_worker(metadata_store, observation_store).await?;
+        }
 
+        WorkerType::Snapshot => {
+            run_snapshot_worker(observation_store).await?;
+        }
+
+        WorkerType::All => {
+            run_all_workers(metadata_store, observation_store, embeddings).await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Run the clustering worker
+async fn run_clustering_worker(
+    metadata_store: Arc<MetadataStore>,
+    observation_store: Arc<ObservationStore>,
+    embeddings: Arc<lmdistill_router::EmbeddingService>,
+) -> Result<()> {
+    tracing::info!("Initializing clustering worker...");
+    let worker = ClusteringWorker::new(
+        Arc::clone(&metadata_store),
+        Arc::clone(&observation_store),
+        Arc::clone(&embeddings),
+    );
+
+    // Run clustering periodically
+    let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(300)); // 5 minutes
+
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
                 tracing::info!("Running scheduled clustering analysis...");
 
                 // Get all tenants
@@ -56,43 +86,295 @@ pub async fn run_worker_mode(worker_type: WorkerType, proxy_addr: &str, config: 
                     }
                 }
             }
-        }
-
-        WorkerType::Judge => {
-            tracing::info!("Initializing judge worker...");
-            let worker = JudgeWorker::new("gpt-4o-mini".to_string());
-
-            // TODO: Subscribe to judge jobs via NNG
-            tracing::info!("Judge worker ready, waiting for evaluation jobs...");
-
-            // Keep worker alive
-            tokio::signal::ctrl_c().await?;
-        }
-        WorkerType::Finetune => {
-            tracing::info!("Starting fine-tuning orchestrator...");
-            // TODO: Implement fine-tuning worker
-            // - Connect to NNG message bus
-            // - Generate training datasets
-            // - Submit fine-tuning jobs to providers
-            // - Monitor job status
-        }
-        WorkerType::Snapshot => {
-            tracing::info!("Starting snapshot exporter...");
-            // TODO: Implement snapshot worker
-            // - Export rkyv segments to object storage
-            // - Generate Parquet files
-            // - Cleanup old segments
-        }
-        WorkerType::All => {
-            tracing::info!("Starting all worker types...");
-            // TODO: Run all workers in parallel
+            _ = tokio::signal::ctrl_c() => {
+                tracing::info!("Clustering worker shutting down...");
+                break;
+            }
         }
     }
 
-    // Keep worker running
-    tracing::info!("Worker initialized and running");
-    tokio::signal::ctrl_c().await?;
-    tracing::info!("Worker shutting down...");
+    Ok(())
+}
+
+/// Run the judge worker
+async fn run_judge_worker(
+    metadata_store: Arc<MetadataStore>,
+    observation_store: Arc<ObservationStore>,
+) -> Result<()> {
+    tracing::info!("Initializing judge worker...");
+    let worker = JudgeWorker::new("gpt-4o-mini".to_string());
+
+    // Run judge periodically (or subscribe to message bus in production)
+    let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(60)); // 1 minute
+
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
+                tracing::debug!("Checking for observations to judge...");
+
+                // Get all tenants
+                match metadata_store.list_tenants() {
+                    Ok(tenants) => {
+                        for tenant in tenants {
+                            // Get recent observations that might need judging
+                            match observation_store.get_recent(&tenant.id, 100) {
+                                Ok(observations) => {
+                                    // Create judge jobs from observations
+                                    // (In production, you'd filter for paired A/B test responses)
+                                    let jobs: Vec<JudgeJob> = observations.iter()
+                                        .filter_map(|obs| {
+                                            let prompt: String = obs.request.messages.iter()
+                                                .filter(|m| m.role == "user")
+                                                .map(|m| m.content_text())
+                                                .collect::<Vec<_>>()
+                                                .join("\n");
+
+                                            let response = obs.response.choices.first()
+                                                .map(|c| c.message.content_text())
+                                                .unwrap_or_default();
+
+                                            // Skip if empty
+                                            if prompt.is_empty() || response.is_empty() {
+                                                return None;
+                                            }
+
+                                            Some(JudgeJob {
+                                                request_id: obs.metadata.request_id.clone(),
+                                                teacher_output: response.clone(),
+                                                student_output: response,
+                                                prompt,
+                                            })
+                                        })
+                                        .take(10)
+                                        .collect();
+
+                                    if !jobs.is_empty() {
+                                        match worker.process_batch(jobs).await {
+                                            Ok(verdicts) => {
+                                                tracing::info!(
+                                                    "Completed {} judge evaluations for tenant {}",
+                                                    verdicts.len(),
+                                                    tenant.id.0
+                                                );
+                                            }
+                                            Err(e) => {
+                                                tracing::error!("Judge evaluation failed: {}", e);
+                                            }
+                                        }
+                                    }
+                                }
+                                Err(e) => {
+                                    tracing::error!("Failed to get observations: {}", e);
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        tracing::error!("Failed to list tenants: {}", e);
+                    }
+                }
+            }
+            _ = tokio::signal::ctrl_c() => {
+                tracing::info!("Judge worker shutting down...");
+                break;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Run the fine-tuning worker
+async fn run_finetuning_worker(
+    metadata_store: Arc<MetadataStore>,
+    observation_store: Arc<ObservationStore>,
+) -> Result<()> {
+    tracing::info!("Starting fine-tuning orchestrator...");
+
+    // Check for OpenAI API key
+    let api_key = env::var("OPENAI_API_KEY")
+        .map_err(|_| anyhow::anyhow!("OPENAI_API_KEY environment variable not set"))?;
+
+    let worker = FineTuningWorker::new(
+        Arc::clone(&metadata_store),
+        Arc::clone(&observation_store),
+        api_key,
+    );
+
+    // Check for pending fine-tuning jobs periodically
+    let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(300)); // 5 minutes
+
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
+                tracing::info!("Checking for fine-tuning opportunities...");
+
+                // Get all tenants
+                match metadata_store.list_tenants() {
+                    Ok(tenants) => {
+                        for tenant in tenants {
+                            // Get clusters that might need fine-tuning
+                            match metadata_store.list_clusters(&tenant.id) {
+                                Ok(clusters) => {
+                                    for cluster in clusters {
+                                        // Check if cluster meets fine-tuning threshold
+                                        if cluster.size >= 100 && cluster.priority_score >= 0.7 {
+                                            tracing::info!(
+                                                "Cluster {} (size={}, priority={:.2}) is a candidate for fine-tuning",
+                                                cluster.id, cluster.size, cluster.priority_score
+                                            );
+
+                                            // Check if we already have a fine-tuning job for this cluster
+                                            match worker.list_jobs(&tenant.id) {
+                                                Ok(jobs) => {
+                                                    let has_active_job = jobs.iter()
+                                                        .any(|j| j.cluster_id == cluster.id);
+
+                                                    if !has_active_job {
+                                                        // Create fine-tuning job
+                                                        match worker.process_job(tenant.id.clone(), cluster.id.clone()).await {
+                                                            Ok(job) => {
+                                                                tracing::info!(
+                                                                    "Created fine-tuning job {} for cluster {}",
+                                                                    job.id, cluster.id
+                                                                );
+                                                            }
+                                                            Err(e) => {
+                                                                tracing::error!("Failed to create fine-tuning job: {}", e);
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Err(e) => {
+                                                    tracing::error!("Failed to list jobs: {}", e);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Err(e) => {
+                                    tracing::error!("Failed to list clusters: {}", e);
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        tracing::error!("Failed to list tenants: {}", e);
+                    }
+                }
+            }
+            _ = tokio::signal::ctrl_c() => {
+                tracing::info!("Fine-tuning worker shutting down...");
+                break;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Run the snapshot worker
+async fn run_snapshot_worker(
+    observation_store: Arc<ObservationStore>,
+) -> Result<()> {
+    tracing::info!("Starting snapshot exporter...");
+
+    // Run snapshot export periodically
+    let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(3600)); // 1 hour
+
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
+                tracing::info!("Running snapshot export...");
+
+                // In a full implementation, this would:
+                // 1. Export observations to rkyv segments
+                // 2. Generate Parquet files for analytics
+                // 3. Upload to object storage (S3, GCS, etc.)
+                // 4. Cleanup old segments
+
+                // For now, we log current observation counts per tenant
+                // This would typically iterate over all tenants
+                let default_tenant = TenantId::new("default");
+                match observation_store.get_stats(&default_tenant) {
+                    Ok(stats) => {
+                        tracing::info!(
+                            "Observation store stats for default tenant: {} total observations, {} bytes",
+                            stats.count,
+                            stats.total_size_bytes
+                        );
+                    }
+                    Err(e) => {
+                        tracing::debug!("No stats available for default tenant: {}", e);
+                    }
+                }
+            }
+            _ = tokio::signal::ctrl_c() => {
+                tracing::info!("Snapshot worker shutting down...");
+                break;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Run all worker types in parallel
+async fn run_all_workers(
+    metadata_store: Arc<MetadataStore>,
+    observation_store: Arc<ObservationStore>,
+    embeddings: Arc<lmdistill_router::EmbeddingService>,
+) -> Result<()> {
+    tracing::info!("Starting all worker types in parallel...");
+
+    // Spawn each worker as a separate task
+    let clustering_handle = {
+        let metadata_store = Arc::clone(&metadata_store);
+        let observation_store = Arc::clone(&observation_store);
+        let embeddings = Arc::clone(&embeddings);
+        tokio::spawn(async move {
+            if let Err(e) = run_clustering_worker(metadata_store, observation_store, embeddings).await {
+                tracing::error!("Clustering worker failed: {}", e);
+            }
+        })
+    };
+
+    let judge_handle = {
+        let metadata_store = Arc::clone(&metadata_store);
+        let observation_store = Arc::clone(&observation_store);
+        tokio::spawn(async move {
+            if let Err(e) = run_judge_worker(metadata_store, observation_store).await {
+                tracing::error!("Judge worker failed: {}", e);
+            }
+        })
+    };
+
+    let finetuning_handle = {
+        let metadata_store = Arc::clone(&metadata_store);
+        let observation_store = Arc::clone(&observation_store);
+        tokio::spawn(async move {
+            if let Err(e) = run_finetuning_worker(metadata_store, observation_store).await {
+                tracing::error!("Fine-tuning worker failed: {}", e);
+            }
+        })
+    };
+
+    let snapshot_handle = {
+        let observation_store = Arc::clone(&observation_store);
+        tokio::spawn(async move {
+            if let Err(e) = run_snapshot_worker(observation_store).await {
+                tracing::error!("Snapshot worker failed: {}", e);
+            }
+        })
+    };
+
+    // Wait for any worker to complete (or all on shutdown)
+    tokio::select! {
+        _ = clustering_handle => { tracing::info!("Clustering worker exited"); }
+        _ = judge_handle => { tracing::info!("Judge worker exited"); }
+        _ = finetuning_handle => { tracing::info!("Fine-tuning worker exited"); }
+        _ = snapshot_handle => { tracing::info!("Snapshot worker exited"); }
+    }
 
     Ok(())
 }

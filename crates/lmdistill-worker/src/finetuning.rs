@@ -41,11 +41,12 @@ struct Hyperparameters {
 
 /// OpenAI fine-tuning response
 #[derive(Debug, Deserialize)]
-struct FineTuneResponse {
-    id: String,
-    model: String,
-    status: String,
-    fine_tuned_model: Option<String>,
+pub struct FineTuneResponse {
+    pub id: String,
+    #[allow(dead_code)]
+    pub model: String,
+    pub status: String,
+    pub fine_tuned_model: Option<String>,
 }
 
 /// Training example in OpenAI format
@@ -172,13 +173,13 @@ impl FineTuningWorker {
         for obs in all_observations {
             // Extract prompt from observation
             let prompt: String = obs.request.messages.iter()
-                .map(|m| m.content.as_str())
+                .map(|m| m.content_text())
                 .collect::<Vec<_>>()
                 .join("\n");
 
             // Extract response
             let response = obs.response.choices.first()
-                .map(|c| c.message.content.clone())
+                .map(|c| c.message.content_text())
                 .unwrap_or_default();
 
             // Create training example
@@ -397,10 +398,33 @@ impl FineTuningWorker {
     }
 
     /// List all fine-tuning jobs for a tenant
-    pub fn list_jobs(&self, _tenant_id: &TenantId) -> Result<Vec<FineTuningJob>> {
-        // In production, this would query from storage
-        // For now, return empty list
-        Ok(Vec::new())
+    pub fn list_jobs(&self, tenant_id: &TenantId) -> Result<Vec<FineTuningJob>> {
+        self.metadata_store.list_finetuning_jobs(tenant_id)
+            .map_err(|e| anyhow::anyhow!("Failed to list fine-tuning jobs: {}", e))
+    }
+
+    /// Get a specific fine-tuning job
+    pub fn get_job(&self, tenant_id: &TenantId, job_id: &str) -> Result<Option<FineTuningJob>> {
+        self.metadata_store.get_finetuning_job(tenant_id, job_id)
+            .map_err(|e| anyhow::anyhow!("Failed to get fine-tuning job: {}", e))
+    }
+
+    /// Save a fine-tuning job to storage
+    pub fn save_job(&self, job: &FineTuningJob) -> Result<()> {
+        self.metadata_store.set_finetuning_job(job)
+            .map_err(|e| anyhow::anyhow!("Failed to save fine-tuning job: {}", e))
+    }
+
+    /// Delete a fine-tuning job from storage
+    pub fn delete_job(&self, tenant_id: &TenantId, job_id: &str) -> Result<()> {
+        self.metadata_store.delete_finetuning_job(tenant_id, job_id)
+            .map_err(|e| anyhow::anyhow!("Failed to delete fine-tuning job: {}", e))
+    }
+
+    /// List jobs by status
+    pub fn list_jobs_by_status(&self, tenant_id: &TenantId, status: JobStatus) -> Result<Vec<FineTuningJob>> {
+        self.metadata_store.list_finetuning_jobs_by_status(tenant_id, status)
+            .map_err(|e| anyhow::anyhow!("Failed to list jobs by status: {}", e))
     }
 
     /// Cancel a fine-tuning job

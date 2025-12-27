@@ -1,5 +1,5 @@
 use anyhow::{Result, Context};
-use lmdistill_core::{RequestId, JudgeVerdict, VerdictOutcome, ChatRequest, ChatMessage, ChatResponse};
+use lmdistill_core::{RequestId, JudgeVerdict, VerdictOutcome, ChatRequest, ChatMessage, ChatResponse, MessageContent};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -123,13 +123,17 @@ impl JudgeWorker {
             messages: vec![
                 ChatMessage {
                     role: "system".to_string(),
-                    content: "You are an expert evaluator comparing two AI model outputs. Respond ONLY with valid JSON.".to_string(),
+                    content: MessageContent::Text("You are an expert evaluator comparing two AI model outputs. Respond ONLY with valid JSON.".to_string()),
                     name: None,
+                    tool_calls: None,
+                    tool_call_id: None,
                 },
                 ChatMessage {
                     role: "user".to_string(),
-                    content: judge_prompt,
+                    content: MessageContent::Text(judge_prompt),
                     name: None,
+                    tool_calls: None,
+                    tool_call_id: None,
                 }
             ],
             temperature: Some(0.3),
@@ -139,7 +143,17 @@ impl JudgeWorker {
             presence_penalty: None,
             stop: None,
             stream: None,
+            stream_options: None,
             user: None,
+            tools: None,
+            tool_choice: None,
+            parallel_tool_calls: None,
+            response_format: None,
+            seed: None,
+            logprobs: None,
+            top_logprobs: None,
+            n: None,
+            logit_bias: None,
         };
 
         // Make API call
@@ -148,11 +162,11 @@ impl JudgeWorker {
 
         // Parse response
         let content = response.choices.first()
-            .map(|c| c.message.content.as_str())
+            .map(|c| c.message.content_text())
             .ok_or_else(|| anyhow::anyhow!("No response content from LLM"))?;
 
         // Try to parse JSON response
-        self.parse_judgment(content)
+        self.parse_judgment(&content)
     }
 
     /// Build the judge evaluation prompt
@@ -276,20 +290,70 @@ Respond with ONLY this JSON format (no markdown, no explanation):
         (correctness_score, completeness_score, format_score, reasoning)
     }
 
-    /// Simple similarity metric (placeholder)
+    /// Compute similarity between two texts using multiple metrics
     fn compute_similarity(&self, text1: &str, text2: &str) -> f32 {
-        // Placeholder: character-level similarity
-        let len1 = text1.len() as f32;
-        let len2 = text2.len() as f32;
-
-        if len1 == 0.0 && len2 == 0.0 {
+        if text1.is_empty() && text2.is_empty() {
             return 1.0;
         }
+        if text1.is_empty() || text2.is_empty() {
+            return 0.0;
+        }
 
-        let diff = (len1 - len2).abs();
-        let max_len = len1.max(len2);
+        // Combine multiple similarity metrics for better accuracy
 
-        (1.0 - (diff / max_len)).max(0.0)
+        // 1. Length ratio (weight: 0.2)
+        let len1 = text1.len() as f32;
+        let len2 = text2.len() as f32;
+        let length_ratio = len1.min(len2) / len1.max(len2);
+
+        // 2. Word overlap (Jaccard-like, weight: 0.4)
+        let words1: std::collections::HashSet<&str> = text1
+            .split_whitespace()
+            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+            .filter(|w| !w.is_empty())
+            .collect();
+        let words2: std::collections::HashSet<&str> = text2
+            .split_whitespace()
+            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+            .filter(|w| !w.is_empty())
+            .collect();
+
+        let intersection = words1.intersection(&words2).count() as f32;
+        let union = words1.union(&words2).count() as f32;
+        let word_overlap = if union > 0.0 { intersection / union } else { 0.0 };
+
+        // 3. Bigram overlap (weight: 0.3)
+        fn get_bigrams(text: &str) -> std::collections::HashSet<String> {
+            let chars: Vec<char> = text.to_lowercase().chars().collect();
+            if chars.len() < 2 {
+                return std::collections::HashSet::new();
+            }
+            chars.windows(2)
+                .map(|w| w.iter().collect::<String>())
+                .collect()
+        }
+
+        let bigrams1 = get_bigrams(text1);
+        let bigrams2 = get_bigrams(text2);
+        let bigram_intersection = bigrams1.intersection(&bigrams2).count() as f32;
+        let bigram_union = bigrams1.union(&bigrams2).count() as f32;
+        let bigram_overlap = if bigram_union > 0.0 { bigram_intersection / bigram_union } else { 0.0 };
+
+        // 4. Exact prefix/suffix match bonus (weight: 0.1)
+        let prefix_len = text1.chars()
+            .zip(text2.chars())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let min_len = text1.len().min(text2.len());
+        let prefix_match = if min_len > 0 { prefix_len as f32 / min_len as f32 } else { 0.0 };
+
+        // Weighted combination
+        let similarity = 0.2 * length_ratio
+            + 0.4 * word_overlap
+            + 0.3 * bigram_overlap
+            + 0.1 * prefix_match;
+
+        similarity.clamp(0.0, 1.0)
     }
 
     /// Process a batch of judge jobs

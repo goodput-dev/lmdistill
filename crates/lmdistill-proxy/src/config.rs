@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use lmdistill_core::{TenantId, OperationalMode, RedactionPolicy};
+use lmdistill_core::{TenantId, OperationalMode, RedactionPolicy, ProviderType};
 
 /// Main application configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,6 +142,30 @@ pub struct ProviderCredentialsFile {
 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub organization: Option<String>,
+
+    /// Provider type (openai, anthropic, azure, bedrock, google)
+    #[serde(default)]
+    pub provider_type: Option<String>,
+
+    /// Azure deployment name
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deployment: Option<String>,
+
+    /// Azure API version
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub api_version: Option<String>,
+
+    /// AWS region (for Bedrock)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+
+    /// GCP project ID (for Google/Vertex AI)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+
+    /// GCP location (for Google/Vertex AI)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
 }
 
 impl Config {
@@ -201,12 +225,30 @@ impl Config {
         let provider_credentials = file_config.provider_credentials
             .iter()
             .map(|(name, creds)| {
+                // Parse provider type from string
+                let provider_type = creds.provider_type.as_ref()
+                    .map(|s| match s.to_lowercase().as_str() {
+                        "openai" => ProviderType::OpenAI,
+                        "anthropic" => ProviderType::Anthropic,
+                        "azure" => ProviderType::Azure,
+                        "bedrock" => ProviderType::Bedrock,
+                        "google" | "vertex" => ProviderType::Google,
+                        _ => ProviderType::OpenAI,
+                    })
+                    .unwrap_or(ProviderType::OpenAI);
+
                 (
                     name.clone(),
                     ProviderCredentials {
+                        provider_type,
                         api_key: creds.api_key.clone(),
                         base_url: creds.base_url.clone(),
                         organization: creds.organization.clone(),
+                        deployment: creds.deployment.clone(),
+                        api_version: creds.api_version.clone(),
+                        region: creds.region.clone(),
+                        project_id: creds.project_id.clone(),
+                        location: creds.location.clone(),
                     }
                 )
             })

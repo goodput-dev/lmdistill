@@ -37,3 +37,6 @@ serde_yaml.workspace = true
 regex.workspace = true
 notify.workspace = true
 lazy_static = "1.5"
+futures = "0.3"
+async-stream = "0.3"
+uuid = { version = "1.6", features = ["v4"] }

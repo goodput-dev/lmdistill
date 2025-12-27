@@ -8,6 +8,7 @@ pub struct AppState {
     pub metadata_store: Arc<MetadataStore>,
     pub observation_store: Arc<ObservationStore>,
     pub router: Arc<SemanticRouter>,
+    #[allow(dead_code)]
     pub embeddings: Arc<EmbeddingService>,
     pub plugin_engine: Arc<PluginEngine>,
 }

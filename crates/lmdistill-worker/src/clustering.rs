@@ -15,8 +15,10 @@ pub struct ClusteringWorker {
     observation_store: Arc<ObservationStore>,
     embedding_service: Arc<EmbeddingService>,
     min_cluster_size: usize,
+    #[allow(dead_code)] // Reserved for future HDBSCAN parameter tuning
     min_samples: usize,
-    num_clusters: usize, // Number of clusters for K-means
+    #[allow(dead_code)] // Reserved for K-means fallback mode
+    num_clusters: usize,
 }
 
 impl ClusteringWorker {
@@ -65,7 +67,7 @@ impl ClusteringWorker {
         let prompts: Vec<String> = observations.iter()
             .map(|obs| {
                 obs.request.messages.iter()
-                    .map(|m| m.content.as_str())
+                    .map(|m| m.content_text())
                     .collect::<Vec<_>>()
                     .join(" ")
             })
@@ -269,7 +271,8 @@ impl ClusteringWorker {
             .collect()
     }
 
-    /// Simple K-means clustering implementation
+    /// Simple K-means clustering implementation (fallback alternative to HDBSCAN)
+    #[allow(dead_code)]
     fn simple_kmeans(&self, embeddings: &[Vec<f32>], k: usize, max_iterations: usize) -> Result<Vec<usize>> {
         let n = embeddings.len();
         if n == 0 {
@@ -339,7 +342,8 @@ impl ClusteringWorker {
         Ok(assignments)
     }
 
-    /// Compute Euclidean distance between two embeddings
+    /// Compute Euclidean distance between two embeddings (used by K-means)
+    #[allow(dead_code)]
     fn euclidean_distance(&self, a: &[f32], b: &[f32]) -> f32 {
         a.iter()
             .zip(b.iter())
@@ -365,7 +369,7 @@ impl ClusteringWorker {
 
         for obs in observations.iter().take(1000) {
             let prompt_text: String = obs.request.messages.iter()
-                .map(|m| m.content.as_str())
+                .map(|m| m.content_text())
                 .collect::<Vec<_>>()
                 .join(" ")
                 .to_lowercase();
@@ -455,6 +459,7 @@ impl ClusteringWorker {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
     use super::*;
 
     #[test]

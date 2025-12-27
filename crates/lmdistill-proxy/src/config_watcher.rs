@@ -8,6 +8,7 @@ use crate::app_state::AppState;
 
 /// Configuration reload event
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub enum ConfigEvent {
     Reloaded(Config),
     Error(String),

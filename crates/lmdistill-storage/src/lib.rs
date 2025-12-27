@@ -4,9 +4,10 @@ pub mod observations;
 
 pub use backend::{StorageBackend, SledBackend};
 pub use metadata::MetadataStore;
-pub use observations::ObservationStore;
+pub use observations::{ObservationStore, PaginatedResult, ObservationStats};
 
-use lmdistill_core::Result;
+// Re-export Result for convenience
+pub use lmdistill_core::Result;
 
 /// Storage configuration
 #[derive(Debug, Clone)]

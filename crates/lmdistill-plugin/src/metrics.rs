@@ -1,9 +1,6 @@
 use crate::hooks::HookType;
-use prometheus::{
-    Counter, CounterVec, Histogram, HistogramVec, Opts, Registry,
-};
+use prometheus::{CounterVec, HistogramVec, Opts};
 use std::time::Duration;
-use std::sync::Arc;
 
 /// Plugin metrics collector
 pub struct PluginMetrics {

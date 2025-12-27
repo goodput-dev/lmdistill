@@ -1,3 +1,5 @@
+#![allow(unused_imports)]
+
 pub mod proxy;
 pub mod worker;
 pub mod all_in_one;

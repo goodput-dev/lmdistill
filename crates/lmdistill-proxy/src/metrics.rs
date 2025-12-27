@@ -1,8 +1,9 @@
+#![allow(dead_code)]
+
 use prometheus::{
     Registry, Counter, CounterVec, Histogram, HistogramVec, HistogramOpts, Opts, Encoder, TextEncoder,
 };
 use lazy_static::lazy_static;
-use std::sync::Arc;
 
 lazy_static! {
     /// Prometheus registry for all metrics

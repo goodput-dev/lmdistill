@@ -12,7 +12,7 @@ pub async fn initialize_tenants(metadata_store: &Arc<MetadataStore>, config: &Co
         let tenant = config.to_tenant_config(tenant_id, tenant_config);
 
         match metadata_store.get_tenant(&tenant.id) {
-            Ok(Some(existing)) => {
+            Ok(Some(_existing)) => {
                 tracing::debug!("Tenant '{}' already exists, updating...", tenant_id);
                 // Update existing tenant
                 metadata_store.set_tenant(&tenant)?;

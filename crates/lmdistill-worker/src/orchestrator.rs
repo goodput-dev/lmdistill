@@ -159,8 +159,10 @@ impl WorkerOrchestrator {
         let (tx, mut rx) = mpsc::channel::<WorkerMessage>(100);
         self.judge_tx = Some(tx);
 
+        let observation_store = Arc::clone(&self.observation_store);
+
         let handle = tokio::spawn(async move {
-            let _worker = JudgeWorker::new("gpt-4o-mini".to_string());
+            let worker = JudgeWorker::new("gpt-4o-mini".to_string());
 
             loop {
                 tokio::select! {
@@ -170,9 +172,60 @@ impl WorkerOrchestrator {
                                 tracing::info!("Judge worker shutting down...");
                                 break;
                             }
-                            WorkerMessage::RunJudge(_tenant_id) => {
-                                // TODO: Implement on-demand judge evaluation
-                                tracing::debug!("Judge evaluation requested");
+                            WorkerMessage::RunJudge(tenant_id) => {
+                                tracing::info!("Running judge evaluation for tenant: {}", tenant_id.0);
+
+                                // Get recent observations that need judging
+                                match observation_store.get_recent(&tenant_id, 100) {
+                                    Ok(observations) => {
+                                        // Create judge jobs from observations
+                                        let jobs: Vec<crate::JudgeJob> = observations.iter()
+                                            .filter_map(|obs| {
+                                                // Only judge if we have both teacher and student outputs
+                                                // (In A/B testing, metadata would indicate the model type)
+                                                let prompt: String = obs.request.messages.iter()
+                                                    .filter(|m| m.role == "user")
+                                                    .map(|m| m.content_text())
+                                                    .collect::<Vec<_>>()
+                                                    .join("\n");
+
+                                                let response = obs.response.choices.first()
+                                                    .map(|c| c.message.content_text())
+                                                    .unwrap_or_default();
+
+                                                // For now, use same response as both teacher and student
+                                                // In production, you'd have paired A/B test responses
+                                                Some(crate::JudgeJob {
+                                                    request_id: obs.metadata.request_id.clone(),
+                                                    teacher_output: response.clone(),
+                                                    student_output: response,
+                                                    prompt,
+                                                })
+                                            })
+                                            .take(10) // Limit to 10 jobs per batch
+                                            .collect();
+
+                                        if !jobs.is_empty() {
+                                            match worker.process_batch(jobs).await {
+                                                Ok(verdicts) => {
+                                                    tracing::info!(
+                                                        "Completed {} judge evaluations for tenant {}",
+                                                        verdicts.len(),
+                                                        tenant_id.0
+                                                    );
+                                                }
+                                                Err(e) => {
+                                                    tracing::error!("Judge evaluation failed: {}", e);
+                                                }
+                                            }
+                                        } else {
+                                            tracing::debug!("No observations to judge for tenant {}", tenant_id.0);
+                                        }
+                                    }
+                                    Err(e) => {
+                                        tracing::error!("Failed to get observations for judging: {}", e);
+                                    }
+                                }
                             }
                             WorkerMessage::Ping => {
                                 tracing::debug!("Judge worker health check: OK");
@@ -336,6 +389,7 @@ impl WorkerOrchestrator {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
     use super::*;
 
     #[test]

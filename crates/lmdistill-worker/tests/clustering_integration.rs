@@ -2,7 +2,7 @@ use lmdistill_worker::{ClusteringWorker, HierarchicalDBSCAN};
 use lmdistill_core::{
     TenantId, ChatMessage, ChatRequest, ChatResponse, ChatChoice, Usage,
     ObservationEnvelope, RequestMetadata, RequestId, RoutingStrategy,
-    TenantConfig, OperationalMode, RedactionPolicy,
+    TenantConfig, OperationalMode, RedactionPolicy, MessageContent,
 };
 use lmdistill_storage::{MetadataStore, ObservationStore, SledBackend};
 use lmdistill_router::EmbeddingService;
@@ -295,7 +295,9 @@ fn create_test_observation(tenant_id: &TenantId, prompt: &str) -> ObservationEnv
         messages: vec![ChatMessage {
             role: "user".to_string(),
             name: None,
-            content: prompt.to_string(),
+            content: MessageContent::Text(prompt.to_string()),
+            tool_calls: None,
+            tool_call_id: None,
         }],
         temperature: Some(0.7),
         max_tokens: Some(100),
@@ -304,7 +306,17 @@ fn create_test_observation(tenant_id: &TenantId, prompt: &str) -> ObservationEnv
         presence_penalty: None,
         stop: None,
         stream: None,
+        stream_options: None,
         user: None,
+        tools: None,
+        tool_choice: None,
+        parallel_tool_calls: None,
+        response_format: None,
+        seed: None,
+        logprobs: None,
+        top_logprobs: None,
+        n: None,
+        logit_bias: None,
     };
 
     let response = ChatResponse {
@@ -317,15 +329,19 @@ fn create_test_observation(tenant_id: &TenantId, prompt: &str) -> ObservationEnv
             message: ChatMessage {
                 role: "assistant".to_string(),
                 name: None,
-                content: "Test response".to_string(),
+                content: MessageContent::Text("Test response".to_string()),
+                tool_calls: None,
+                tool_call_id: None,
             },
             finish_reason: Some("stop".to_string()),
+            logprobs: None,
         }],
         usage: Some(Usage {
             prompt_tokens: 10,
             completion_tokens: 20,
             total_tokens: 30,
         }),
+        system_fingerprint: None,
     };
 
     ObservationEnvelope::new(metadata, request, response)

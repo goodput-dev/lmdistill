@@ -3,6 +3,7 @@ use lmdistill_core::TenantId;
 use crate::app_state::AppState;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use lmdistill_worker::ClusteringWorker;
 
 /// Response for cluster list
 #[derive(Debug, Serialize, Deserialize)]
@@ -145,13 +146,50 @@ pub async fn trigger_clustering(
         .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
 
-    // TODO: Send message to worker orchestrator to trigger clustering
-    // For now, just return success
-    tracing::info!("Clustering triggered for tenant: {}", body.tenant_id);
+    // Spawn clustering job in background
+    let metadata_store = Arc::clone(&state.metadata_store);
+    let observation_store = Arc::clone(&state.observation_store);
+    let embeddings = Arc::clone(&state.embeddings);
+    let router = Arc::clone(&state.router);
+    let tenant_id_clone = tenant_id.clone();
+
+    tokio::spawn(async move {
+        tracing::info!("Starting clustering job for tenant: {}", tenant_id_clone.0);
+
+        let worker = ClusteringWorker::new(
+            metadata_store.clone(),
+            observation_store,
+            embeddings,
+        );
+
+        match worker.process_job(tenant_id_clone.clone()).await {
+            Ok(()) => {
+                tracing::info!("Clustering completed for tenant {}", tenant_id_clone.0);
+
+                // Fetch the newly created clusters from metadata store
+                match metadata_store.list_clusters(&tenant_id_clone) {
+                    Ok(clusters) => {
+                        tracing::info!("Updating router index with {} clusters", clusters.len());
+                        if let Err(e) = router.update_cluster_index(&tenant_id_clone, clusters) {
+                            tracing::error!("Failed to update cluster index: {}", e);
+                        }
+                    }
+                    Err(e) => {
+                        tracing::error!("Failed to list clusters for router update: {}", e);
+                    }
+                }
+            }
+            Err(e) => {
+                tracing::error!("Clustering failed for tenant {}: {}", tenant_id_clone.0, e);
+            }
+        }
+    });
+
+    tracing::info!("Clustering job queued for tenant: {}", body.tenant_id);
 
     Ok(HttpResponse::Ok().json(TriggerClusteringResponse {
         status: "accepted".to_string(),
-        message: "Clustering job queued".to_string(),
+        message: "Clustering job started in background".to_string(),
         tenant_id: body.tenant_id.clone(),
     }))
 }
@@ -396,9 +434,13 @@ pub async fn reload_plugin(
 ) -> Result<HttpResponse, ActixError> {
     let plugin_name = &path.0;
 
-    // For now, just return success
-    // TODO: Implement actual plugin reload logic
-    tracing::info!("Plugin '{}' reload requested", plugin_name);
+    // Reload the plugin using its saved path
+    state
+        .plugin_engine
+        .reload_by_name(plugin_name)
+        .map_err(|e| actix_web::error::ErrorInternalServerError(format!("Failed to reload plugin: {}", e)))?;
+
+    tracing::info!("Plugin '{}' reloaded successfully", plugin_name);
 
     Ok(HttpResponse::Ok().json(PluginResponse {
         status: "success".to_string(),

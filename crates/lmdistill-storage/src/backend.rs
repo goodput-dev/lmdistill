@@ -4,11 +4,32 @@ use std::path::Path;
 
 /// Storage backend trait
 pub trait StorageBackend: Send + Sync {
+    /// Get a value by key
     fn get(&self, tree: &str, key: &[u8]) -> Result<Option<Vec<u8>>>;
+
+    /// Set a key-value pair
     fn set(&self, tree: &str, key: &[u8], value: &[u8]) -> Result<()>;
+
+    /// Delete a key
     fn delete(&self, tree: &str, key: &[u8]) -> Result<()>;
+
+    /// Scan all keys with a prefix, returning key-value pairs
     fn scan(&self, tree: &str, prefix: &[u8]) -> Result<Vec<(Vec<u8>, Vec<u8>)>>;
+
+    /// Count keys with a prefix (more efficient than scan for counting)
+    fn count_keys(&self, tree: &str, prefix: &[u8]) -> Result<usize>;
+
+    /// Scan keys only (without values) for memory efficiency
+    fn scan_keys(&self, tree: &str, prefix: &[u8]) -> Result<Vec<Vec<u8>>>;
+
+    /// Check if a key exists
+    fn exists(&self, tree: &str, key: &[u8]) -> Result<bool>;
+
+    /// Flush pending writes to disk
     fn flush(&self) -> Result<()>;
+
+    /// Get approximate size of tree in bytes
+    fn tree_size(&self, tree: &str) -> Result<u64>;
 }
 
 /// Sled-based storage backend
@@ -66,10 +87,51 @@ impl StorageBackend for SledBackend {
         Ok(results)
     }
 
+    fn count_keys(&self, tree: &str, prefix: &[u8]) -> Result<usize> {
+        let tree = self.get_tree(tree)?;
+        let mut count = 0;
+
+        // Iterate keys only (more efficient than loading values)
+        for item in tree.scan_prefix(prefix) {
+            item.map_err(|e| Error::StorageError(format!("Failed to count: {}", e)))?;
+            count += 1;
+        }
+
+        Ok(count)
+    }
+
+    fn scan_keys(&self, tree: &str, prefix: &[u8]) -> Result<Vec<Vec<u8>>> {
+        let tree = self.get_tree(tree)?;
+        let mut keys = Vec::new();
+
+        for item in tree.scan_prefix(prefix) {
+            let (k, _) = item
+                .map_err(|e| Error::StorageError(format!("Failed to scan keys: {}", e)))?;
+            keys.push(k.to_vec());
+        }
+
+        Ok(keys)
+    }
+
+    fn exists(&self, tree: &str, key: &[u8]) -> Result<bool> {
+        let tree = self.get_tree(tree)?;
+        tree.contains_key(key)
+            .map_err(|e| Error::StorageError(format!("Failed to check key existence: {}", e)))
+    }
+
     fn flush(&self) -> Result<()> {
         self.db
             .flush()
             .map_err(|e| Error::StorageError(format!("Failed to flush: {}", e)))?;
         Ok(())
+    }
+
+    fn tree_size(&self, tree: &str) -> Result<u64> {
+        let tree = self.get_tree(tree)?;
+        // sled doesn't provide exact size, we use len as approximation
+        // Each entry is roughly key_size + value_size + overhead
+        let count = tree.len();
+        // Estimate ~1KB per entry on average
+        Ok(count as u64 * 1024)
     }
 }
