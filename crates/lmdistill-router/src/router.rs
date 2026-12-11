@@ -122,7 +122,7 @@ impl SemanticRouter {
         }
 
         // Sort by priority (descending)
-        compiled_patterns.sort_by(|a, b| b.priority.cmp(&a.priority));
+        compiled_patterns.sort_by_key(|p| std::cmp::Reverse(p.priority));
 
         *self.patterns.write() = compiled_patterns;
         Ok(())
@@ -144,8 +144,7 @@ impl SemanticRouter {
 
         // Layer 1: Check for user-provided cluster hint (from request user field)
         if let Some(ref user_hint) = request.user {
-            if user_hint.starts_with("cluster:") {
-                let cluster_id = &user_hint[8..];
+            if let Some(cluster_id) = user_hint.strip_prefix("cluster:") {
                 if let Some(cluster) = self.metadata_store.get_cluster(tenant_id, cluster_id)? {
                     return Ok(RoutingDecision {
                         model: cluster.recommended_model.clone(),

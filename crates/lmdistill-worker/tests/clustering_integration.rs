@@ -124,8 +124,8 @@ fn test_hdbscan_with_realistic_embeddings() {
     // Cluster 1: High values in first 100 dimensions
     for i in 0..20 {
         let mut emb = vec![0.0; dim];
-        for j in 0..100 {
-            emb[j] = 0.8 + (i as f32) * 0.01 + (j as f32) * 0.001;
+        for (j, v) in emb.iter_mut().enumerate().take(100) {
+            *v = 0.8 + (i as f32) * 0.01 + (j as f32) * 0.001;
         }
         embeddings.push(emb);
     }
@@ -133,8 +133,8 @@ fn test_hdbscan_with_realistic_embeddings() {
     // Cluster 2: High values in middle dimensions (100-200)
     for i in 0..20 {
         let mut emb = vec![0.0; dim];
-        for j in 100..200 {
-            emb[j] = 0.8 + (i as f32) * 0.01 + ((j - 100) as f32) * 0.001;
+        for (j, v) in emb.iter_mut().enumerate().take(200).skip(100) {
+            *v = 0.8 + (i as f32) * 0.01 + ((j - 100) as f32) * 0.001;
         }
         embeddings.push(emb);
     }
@@ -142,8 +142,8 @@ fn test_hdbscan_with_realistic_embeddings() {
     // Cluster 3: High values in last dimensions (284-384)
     for i in 0..20 {
         let mut emb = vec![0.0; dim];
-        for j in 284..384 {
-            emb[j] = 0.8 + (i as f32) * 0.01 + ((j - 284) as f32) * 0.001;
+        for (j, v) in emb.iter_mut().enumerate().take(384).skip(284) {
+            *v = 0.8 + (i as f32) * 0.01 + ((j - 284) as f32) * 0.001;
         }
         embeddings.push(emb);
     }

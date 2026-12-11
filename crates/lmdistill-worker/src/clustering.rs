@@ -284,7 +284,7 @@ impl ClusteringWorker {
 
         // Get top 5 keywords
         let mut freq_vec: Vec<(String, usize)> = word_freq.into_iter().collect();
-        freq_vec.sort_by(|a, b| b.1.cmp(&a.1));
+        freq_vec.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
 
         freq_vec.into_iter().take(5).map(|(word, _)| word).collect()
     }

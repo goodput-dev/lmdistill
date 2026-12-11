@@ -88,7 +88,7 @@ pub async fn list_clusters(
     let clusters = state
         .metadata_store
         .list_clusters(&tenant_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+        .map_err(actix_web::error::ErrorInternalServerError)?;
 
     let cluster_infos: Vec<ClusterInfo> = clusters
         .iter()
@@ -125,7 +125,7 @@ pub async fn get_cluster(
     let cluster = state
         .metadata_store
         .get_cluster(&tenant_id, cluster_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .map_err(actix_web::error::ErrorInternalServerError)?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Cluster not found"))?;
 
     Ok(HttpResponse::Ok().json(cluster))
@@ -143,7 +143,7 @@ pub async fn trigger_clustering(
     state
         .metadata_store
         .get_tenant(&tenant_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .map_err(actix_web::error::ErrorInternalServerError)?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
 
     // Spawn clustering job in background
@@ -196,7 +196,7 @@ pub async fn list_tenants(state: web::Data<Arc<AppState>>) -> Result<HttpRespons
     let tenants = state
         .metadata_store
         .list_tenants()
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+        .map_err(actix_web::error::ErrorInternalServerError)?;
 
     let tenant_infos: Vec<TenantInfo> = tenants
         .iter()
@@ -227,7 +227,7 @@ pub async fn get_tenant(
     let tenant = state
         .metadata_store
         .get_tenant(&tenant_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .map_err(actix_web::error::ErrorInternalServerError)?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
 
     // Redact sensitive information (API keys)
@@ -258,14 +258,14 @@ pub async fn ab_testing_stats(
     state
         .metadata_store
         .get_tenant(&tenant_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .map_err(actix_web::error::ErrorInternalServerError)?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
 
     // Get recent observations to compute stats
     let observations = state
         .observation_store
         .get_recent(&tenant_id, 1000)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+        .map_err(actix_web::error::ErrorInternalServerError)?;
 
     // Compute routing breakdown
     let mut pattern_count = 0;

@@ -92,7 +92,7 @@ pub struct RoutingPattern {
     pub model: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PluginConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -102,16 +102,6 @@ pub struct PluginConfig {
 
     #[serde(default)]
     pub hooks: HashMap<String, Vec<String>>,
-}
-
-impl Default for PluginConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            paths: vec![],
-            hooks: HashMap::new(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

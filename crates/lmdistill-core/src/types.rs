@@ -631,8 +631,10 @@ pub enum OperationalMode {
 /// Provider type for multi-provider support
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum ProviderType {
     /// OpenAI (GPT-4, GPT-3.5, etc.)
+    #[default]
     OpenAI,
     /// Anthropic (Claude models)
     Anthropic,
@@ -642,12 +644,6 @@ pub enum ProviderType {
     Bedrock,
     /// Google (Gemini, Vertex AI)
     Google,
-}
-
-impl Default for ProviderType {
-    fn default() -> Self {
-        ProviderType::OpenAI
-    }
 }
 
 impl fmt::Display for ProviderType {

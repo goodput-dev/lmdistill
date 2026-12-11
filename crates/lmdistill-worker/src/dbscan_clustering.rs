@@ -227,7 +227,7 @@ impl HierarchicalDBSCAN {
     pub fn auto_configure(embeddings: &[Vec<f32>]) -> Self {
         // Use sqrt(n) as min_points heuristic
         let min_points = (embeddings.len() as f32).sqrt().ceil() as usize;
-        let min_points = min_points.max(5).min(50); // Clamp to reasonable range
+        let min_points = min_points.clamp(5, 50); // Clamp to reasonable range
 
         tracing::info!(
             "Auto-configured HierarchicalDBSCAN: min_points={}",
@@ -261,7 +261,7 @@ mod tests {
         let unique_clusters: std::collections::HashSet<_> =
             labels.iter().filter(|&&l| l >= 0).collect();
 
-        assert!(unique_clusters.len() >= 1);
+        assert!(!unique_clusters.is_empty());
     }
 
     #[test]
@@ -404,7 +404,7 @@ mod tests {
 
         // With k=2, k-distance should be around 1.0-2.0 (median)
         assert!(
-            epsilon >= 1.0 && epsilon <= 3.0,
+            (1.0..=3.0).contains(&epsilon),
             "Epsilon should be between 1.0 and 3.0, got {}",
             epsilon
         );

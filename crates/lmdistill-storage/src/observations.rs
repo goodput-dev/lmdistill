@@ -363,11 +363,7 @@ impl ObservationStats {
 
     /// Get average observation size in bytes
     pub fn avg_size_bytes(&self) -> usize {
-        if self.count > 0 {
-            self.total_size_bytes / self.count
-        } else {
-            0
-        }
+        self.total_size_bytes.checked_div(self.count).unwrap_or(0)
     }
 }
 

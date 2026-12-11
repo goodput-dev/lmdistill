@@ -73,7 +73,7 @@ impl TensorZeroAdapter {
         let client = reqwest::Client::new();
 
         let mut req = client
-            .post(&format!("{}/inference", self.base_url))
+            .post(format!("{}/inference", self.base_url))
             .json(&request);
 
         if let Some(api_key) = &self.api_key {
@@ -94,7 +94,7 @@ impl TensorZeroAdapter {
         let client = reqwest::Client::new();
 
         let mut req = client
-            .post(&format!("{}/feedback", self.base_url))
+            .post(format!("{}/feedback", self.base_url))
             .json(&feedback);
 
         if let Some(api_key) = &self.api_key {

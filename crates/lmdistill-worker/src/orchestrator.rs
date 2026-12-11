@@ -180,7 +180,7 @@ impl WorkerOrchestrator {
                                     Ok(observations) => {
                                         // Create judge jobs from observations
                                         let jobs: Vec<crate::JudgeJob> = observations.iter()
-                                            .filter_map(|obs| {
+                                            .map(|obs| {
                                                 // Only judge if we have both teacher and student outputs
                                                 // (In A/B testing, metadata would indicate the model type)
                                                 let prompt: String = obs.request.messages.iter()
@@ -195,12 +195,12 @@ impl WorkerOrchestrator {
 
                                                 // For now, use same response as both teacher and student
                                                 // In production, you'd have paired A/B test responses
-                                                Some(crate::JudgeJob {
+                                                crate::JudgeJob {
                                                     request_id: obs.metadata.request_id.clone(),
                                                     teacher_output: response.clone(),
                                                     student_output: response,
                                                     prompt,
-                                                })
+                                                }
                                             })
                                             .take(10) // Limit to 10 jobs per batch
                                             .collect();

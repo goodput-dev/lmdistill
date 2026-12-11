@@ -70,7 +70,7 @@ pub async fn chat_completions(
         .headers()
         .get("X-LMDistill-Tenant")
         .and_then(|v| v.to_str().ok())
-        .map(|s| TenantId::new(s))
+        .map(TenantId::new)
         .unwrap_or_else(|| TenantId::new("default"));
 
     let start_time = std::time::Instant::now();
@@ -79,7 +79,7 @@ pub async fn chat_completions(
     let tenant_config = state
         .metadata_store
         .get_tenant(&tenant_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .map_err(actix_web::error::ErrorInternalServerError)?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
 
     // Route request through semantic router
@@ -87,7 +87,7 @@ pub async fn chat_completions(
         .router
         .select_model(&tenant_id, &chat_request)
         .await
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+        .map_err(actix_web::error::ErrorInternalServerError)?;
 
     // Update model in request if routing suggested a different one
     let requested_model = chat_request.model.clone();
@@ -140,7 +140,7 @@ pub async fn chat_completions(
                 }
                 // Check for model override
                 if let Some(new_model) = map.get("model") {
-                    if let Some(model_str) = new_model.clone().into_string().ok() {
+                    if let Ok(model_str) = new_model.clone().into_string() {
                         chat_request.model = model_str.clone();
                         tracing::debug!("Plugin modified model to: {}", model_str);
                     }
@@ -197,7 +197,7 @@ pub async fn chat_completions(
     let response = provider
         .chat_completion(chat_request.clone())
         .await
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+        .map_err(actix_web::error::ErrorInternalServerError)?;
 
     let latency_ms = start_time.elapsed().as_millis() as u64;
 
@@ -259,6 +259,7 @@ pub async fn chat_completions(
 }
 
 /// Handle streaming chat completion request
+#[allow(clippy::too_many_arguments)]
 async fn handle_streaming_request(
     provider: Arc<dyn Provider>,
     chat_request: ChatRequest,
@@ -274,7 +275,7 @@ async fn handle_streaming_request(
     let stream = provider
         .chat_completion_stream(chat_request.clone())
         .await
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+        .map_err(actix_web::error::ErrorInternalServerError)?;
 
     // Create SSE response stream
     let sse_stream = stream.map(move |chunk_result| match chunk_result {
@@ -351,7 +352,7 @@ pub async fn list_models(
         .headers()
         .get("X-LMDistill-Tenant")
         .and_then(|v| v.to_str().ok())
-        .map(|s| TenantId::new(s))
+        .map(TenantId::new)
         .unwrap_or_else(|| TenantId::new("default"));
 
     // Try to get models from tenant config
@@ -360,7 +361,7 @@ pub async fn list_models(
 
     if let Ok(Some(tenant_config)) = state.metadata_store.get_tenant(&tenant_id) {
         // Add models based on configured providers
-        for (provider_name, _creds) in &tenant_config.provider_credentials {
+        for provider_name in tenant_config.provider_credentials.keys() {
             let models = match provider_name.as_str() {
                 "openai" => vec![
                     ("gpt-4o", "openai"),

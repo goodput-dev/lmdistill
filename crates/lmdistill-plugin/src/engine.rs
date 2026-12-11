@@ -84,7 +84,7 @@ impl PluginEngine {
         self.hooks
             .write()
             .entry(hook_type)
-            .or_insert_with(Vec::new)
+            .or_default()
             .push(script_name);
     }
 
@@ -97,12 +97,10 @@ impl PluginEngine {
         let start = Instant::now();
 
         // Get hooks for this type
-        let hooks = self.hooks.read();
-        let script_names = match hooks.get(&hook_type) {
-            Some(names) if !names.is_empty() => names.clone(),
-            _ => return HookResult::NoHook,
+        let script_names = match self.hook_scripts(hook_type) {
+            Some(names) => names,
+            None => return HookResult::NoHook,
         };
-        drop(hooks);
 
         // Execute first matching hook (for now, could support chaining)
         for script_name in &script_names {
@@ -121,6 +119,16 @@ impl PluginEngine {
         HookResult::NoHook
     }
 
+    /// Script names registered for a hook, if any. Kept out of async code so the
+    /// lock guard is never held across an await point.
+    fn hook_scripts(&self, hook_type: HookType) -> Option<Vec<String>> {
+        self.hooks
+            .read()
+            .get(&hook_type)
+            .filter(|names| !names.is_empty())
+            .cloned()
+    }
+
     /// Execute a hook with timeout (async version)
     /// Uses tokio::time::timeout to enforce execution time limits
     pub async fn execute_hook_async<T: serde::Serialize + Send + Sync + Clone + 'static>(
@@ -131,12 +139,10 @@ impl PluginEngine {
         let timeout_duration = Duration::from_millis(hook_type.timeout_ms());
 
         // Clone necessary data for the spawned task
-        let hooks = self.hooks.read();
-        let script_names = match hooks.get(&hook_type) {
-            Some(names) if !names.is_empty() => names.clone(),
-            _ => return HookResult::NoHook,
+        let script_names = match self.hook_scripts(hook_type) {
+            Some(names) => names,
+            None => return HookResult::NoHook,
         };
-        drop(hooks);
 
         let scripts = Arc::clone(&self.scripts);
         let engine_config = self.create_engine_config();
@@ -414,7 +420,7 @@ impl PluginEngine {
 
         // Remove from all hook registrations
         let mut hooks = self.hooks.write();
-        for (_hook_type, script_names) in hooks.iter_mut() {
+        for script_names in hooks.values_mut() {
             script_names.retain(|s| s != name);
         }
         drop(hooks);

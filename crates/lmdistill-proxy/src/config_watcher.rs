@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
 pub enum ConfigEvent {
-    Reloaded(Config),
+    Reloaded(Box<Config>),
     Error(String),
 }
 

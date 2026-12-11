@@ -257,7 +257,7 @@ impl FineTuningWorker {
             );
 
         let response = client
-            .post(&format!("{}/files", self.base_url))
+            .post(format!("{}/files", self.base_url))
             .header("Authorization", format!("Bearer {}", self.api_key))
             .multipart(form)
             .send()
@@ -299,7 +299,7 @@ impl FineTuningWorker {
         };
 
         let response = client
-            .post(&format!("{}/fine_tuning/jobs", self.base_url))
+            .post(format!("{}/fine_tuning/jobs", self.base_url))
             .header("Authorization", format!("Bearer {}", self.api_key))
             .json(&request)
             .send()
@@ -319,7 +319,7 @@ impl FineTuningWorker {
         let client = reqwest::Client::new();
 
         let response = client
-            .get(&format!(
+            .get(format!(
                 "{}/fine_tuning/jobs/{}",
                 self.base_url, provider_job_id
             ))
@@ -459,7 +459,7 @@ impl FineTuningWorker {
         let client = reqwest::Client::new();
 
         let response = client
-            .post(&format!(
+            .post(format!(
                 "{}/fine_tuning/jobs/{}/cancel",
                 self.base_url, provider_job_id
             ))

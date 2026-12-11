@@ -84,7 +84,7 @@ impl LangfuseAdapter {
         let client = reqwest::Client::new();
 
         let mut req = client
-            .post(&format!("{}/api/public/traces", self.base_url))
+            .post(format!("{}/api/public/traces", self.base_url))
             .json(&trace);
 
         req = self.add_auth_headers(req);
@@ -104,7 +104,7 @@ impl LangfuseAdapter {
         let client = reqwest::Client::new();
 
         let mut req = client
-            .post(&format!("{}/api/public/generations", self.base_url))
+            .post(format!("{}/api/public/generations", self.base_url))
             .json(&generation);
 
         req = self.add_auth_headers(req);
@@ -123,7 +123,7 @@ impl LangfuseAdapter {
         let client = reqwest::Client::new();
 
         let mut req = client
-            .post(&format!("{}/api/public/scores", self.base_url))
+            .post(format!("{}/api/public/scores", self.base_url))
             .json(&score);
 
         req = self.add_auth_headers(req);
@@ -225,7 +225,7 @@ impl HoneyHiveAdapter {
         let client = reqwest::Client::new();
 
         let mut req = client
-            .post(&format!("{}/events", self.base_url))
+            .post(format!("{}/events", self.base_url))
             .json(&event);
 
         if let Some(api_key) = &self.api_key {
@@ -247,7 +247,7 @@ impl HoneyHiveAdapter {
         let client = reqwest::Client::new();
 
         let mut req = client
-            .post(&format!("{}/feedback", self.base_url))
+            .post(format!("{}/feedback", self.base_url))
             .json(&feedback);
 
         if let Some(api_key) = &self.api_key {
@@ -271,7 +271,7 @@ impl HoneyHiveAdapter {
         let client = reqwest::Client::new();
 
         let mut req = client
-            .post(&format!("{}/metrics", self.base_url))
+            .post(format!("{}/metrics", self.base_url))
             .json(&metric);
 
         if let Some(api_key) = &self.api_key {
@@ -288,6 +288,7 @@ impl HoneyHiveAdapter {
     }
 
     /// Create event from LLM request/response
+    #[allow(clippy::too_many_arguments)]
     pub fn create_llm_event(
         &self,
         project: &str,

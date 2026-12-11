@@ -44,18 +44,13 @@ impl EmbeddingService {
         }
 
         // Find a safe byte position for truncation
-        let mut char_count = 0;
         let mut last_whitespace_idx = 0;
         let mut byte_idx = 0;
 
-        for (idx, c) in text.char_indices() {
-            if char_count >= MAX_INPUT_CHARS {
-                break;
-            }
+        for (idx, c) in text.char_indices().take(MAX_INPUT_CHARS) {
             if c.is_whitespace() {
                 last_whitespace_idx = idx;
             }
-            char_count += 1;
             byte_idx = idx + c.len_utf8();
         }
 
