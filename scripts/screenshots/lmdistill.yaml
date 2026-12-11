@@ -1,0 +1,20 @@
+# lmdistill config for the README captures: capture-only (observation mode),
+# with simllm on 127.0.0.1:39080 standing in for the OpenAI API.
+storage:
+  metadata_path: "data/metadata"
+  observations_path: "data/observations"
+
+routing:
+  enabled: false
+  patterns: []
+
+tenants:
+  default:
+    name: "Default Tenant"
+    mode: "observation"
+    routing_enabled: false
+    redaction_policy: "redacted"
+    provider_credentials:
+      openai:
+        api_key: "simllm-no-key-needed"
+        base_url: "http://127.0.0.1:39080/v1"
