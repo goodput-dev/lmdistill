@@ -2,7 +2,7 @@
 
 **A modular, composable library for researching automated LLM model distillation.**
 
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
+[![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ---
@@ -40,7 +40,7 @@ LMDistill is a **research toolkit** for studying automated model distillation. I
 
 ```bash
 # Clone repository
-git clone https://github.com/yourusername/lmdistill-rs.git
+git clone https://github.com/goodput-dev/lmdistill.git
 cd lmdistill-rs
 
 # Build the binary
@@ -464,7 +464,7 @@ If you use LMDistill in your research, please cite:
   title={LMDistill: Automated Model Distillation Research Library},
   author={Your Name},
   year={2024},
-  url={https://github.com/yourusername/lmdistill-rs}
+  url={https://github.com/goodput-dev/lmdistill}
 }
 ```
 
@@ -507,8 +507,8 @@ This research builds on insights from:
 
 ## Contact
 
-- **Issues:** [GitHub Issues](https://github.com/yourusername/lmdistill-rs/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/yourusername/lmdistill-rs/discussions)
+- **Issues:** [GitHub Issues](https://github.com/goodput-dev/lmdistill/issues)
+- **Discussions:** [GitHub Discussions](https://github.com/goodput-dev/lmdistill/discussions)
 - **Email:** your.email@university.edu
 
 ---
