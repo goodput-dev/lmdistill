@@ -41,7 +41,7 @@ LMDistill is a **research toolkit** for studying automated model distillation. I
 ```bash
 # Clone repository
 git clone https://github.com/goodput-dev/lmdistill.git
-cd lmdistill-rs
+cd lmdistill
 
 # Build the binary
 cargo build --release
@@ -392,7 +392,7 @@ analyzer.to_latex("results.tex")
 ## Directory Structure
 
 ```
-lmdistill-rs/
+lmdistill/
 ├── crates/                      # Rust workspace
 │   ├── lmdistill-core/         # Core types and errors
 │   ├── lmdistill-storage/      # Storage layer (sled + rkyv)
