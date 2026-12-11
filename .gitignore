@@ -28,3 +28,5 @@ Thumbs.db
 # Models
 /models
 .fastembed_cache
+__pycache__/
+*.pyc
