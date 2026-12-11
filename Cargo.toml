@@ -12,9 +12,9 @@ resolver = "2"
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-authors = ["LMDistill Contributors"]
+authors = ["Goodput"]
 license = "MIT"
-repository = "https://github.com/yourusername/lmdistill-rs"
+repository = "https://github.com/goodput-dev/lmdistill"
 
 [workspace.dependencies]
 # Async runtime

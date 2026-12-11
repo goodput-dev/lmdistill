@@ -29,8 +29,8 @@ cargo --version
 ### Clone the Repository
 
 ```bash
-git clone https://github.com/yourusername/lmdistill-rs.git
-cd lmdistill-rs
+git clone https://github.com/goodput-dev/lmdistill.git
+cd lmdistill
 ```
 
 ### Build Release Binary

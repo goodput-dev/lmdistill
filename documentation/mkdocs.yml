@@ -1,10 +1,10 @@
 site_name: LMDistill Documentation
 site_description: Automated LLM Model Distillation - Transparent proxy for intelligent routing, clustering, and fine-tuning
 site_author: LMDistill Team
-site_url: https://lmdistill.dev
+site_url: https://lmdistill.goodput.dev
 
-repo_name: lmdistill-rs
-repo_url: https://github.com/yourusername/lmdistill-rs
+repo_name: goodput-dev/lmdistill
+repo_url: https://github.com/goodput-dev/lmdistill
 
 theme:
   name: material
@@ -78,4 +78,4 @@ nav:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/yourusername/lmdistill-rs
+      link: https://github.com/goodput-dev/lmdistill
