@@ -1,5 +1,5 @@
-use lmdistill_core::{TenantId, TenantConfig, Cluster, FineTuningJob, Error, Result};
 use crate::backend::StorageBackend;
+use lmdistill_core::{Cluster, Error, FineTuningJob, Result, TenantConfig, TenantId};
 use serde_json;
 use std::sync::Arc;
 
@@ -22,8 +22,9 @@ impl MetadataStore {
 
         match self.backend.get("metadata", key.as_bytes())? {
             Some(data) => {
-                let config = serde_json::from_slice(&data)
-                    .map_err(|e| Error::SerializationError(format!("Failed to deserialize tenant config: {}", e)))?;
+                let config = serde_json::from_slice(&data).map_err(|e| {
+                    Error::SerializationError(format!("Failed to deserialize tenant config: {}", e))
+                })?;
                 Ok(Some(config))
             }
             None => Ok(None),
@@ -32,8 +33,9 @@ impl MetadataStore {
 
     pub fn set_tenant(&self, config: &TenantConfig) -> Result<()> {
         let key = format!("tenants/{}/config", config.id.0);
-        let data = serde_json::to_vec(config)
-            .map_err(|e| Error::SerializationError(format!("Failed to serialize tenant config: {}", e)))?;
+        let data = serde_json::to_vec(config).map_err(|e| {
+            Error::SerializationError(format!("Failed to serialize tenant config: {}", e))
+        })?;
 
         self.backend.set("metadata", key.as_bytes(), &data)
     }
@@ -94,8 +96,9 @@ impl MetadataStore {
 
         match self.backend.get("metadata", key.as_bytes())? {
             Some(data) => {
-                let cluster = serde_json::from_slice(&data)
-                    .map_err(|e| Error::SerializationError(format!("Failed to deserialize cluster: {}", e)))?;
+                let cluster = serde_json::from_slice(&data).map_err(|e| {
+                    Error::SerializationError(format!("Failed to deserialize cluster: {}", e))
+                })?;
                 Ok(Some(cluster))
             }
             None => Ok(None),
@@ -104,8 +107,9 @@ impl MetadataStore {
 
     pub fn set_cluster(&self, tenant_id: &TenantId, cluster: &Cluster) -> Result<()> {
         let key = format!("tenants/{}/clusters/{}", tenant_id.0, cluster.id);
-        let data = serde_json::to_vec(cluster)
-            .map_err(|e| Error::SerializationError(format!("Failed to serialize cluster: {}", e)))?;
+        let data = serde_json::to_vec(cluster).map_err(|e| {
+            Error::SerializationError(format!("Failed to serialize cluster: {}", e))
+        })?;
 
         self.backend.set("metadata", key.as_bytes(), &data)
     }
@@ -120,11 +124,7 @@ impl MetadataStore {
                 Ok(cluster) => clusters.push(cluster),
                 Err(e) => {
                     let key_str = String::from_utf8_lossy(&key);
-                    tracing::warn!(
-                        "Failed to deserialize cluster for key '{}': {}",
-                        key_str,
-                        e
-                    );
+                    tracing::warn!("Failed to deserialize cluster for key '{}': {}", key_str, e);
                 }
             }
         }
@@ -146,13 +146,21 @@ impl MetadataStore {
     // Fine-Tuning Job Operations
     // =========================================================================
 
-    pub fn get_finetuning_job(&self, tenant_id: &TenantId, job_id: &str) -> Result<Option<FineTuningJob>> {
+    pub fn get_finetuning_job(
+        &self,
+        tenant_id: &TenantId,
+        job_id: &str,
+    ) -> Result<Option<FineTuningJob>> {
         let key = format!("tenants/{}/finetuning_jobs/{}", tenant_id.0, job_id);
 
         match self.backend.get("metadata", key.as_bytes())? {
             Some(data) => {
-                let job = serde_json::from_slice(&data)
-                    .map_err(|e| Error::SerializationError(format!("Failed to deserialize fine-tuning job: {}", e)))?;
+                let job = serde_json::from_slice(&data).map_err(|e| {
+                    Error::SerializationError(format!(
+                        "Failed to deserialize fine-tuning job: {}",
+                        e
+                    ))
+                })?;
                 Ok(Some(job))
             }
             None => Ok(None),
@@ -161,8 +169,9 @@ impl MetadataStore {
 
     pub fn set_finetuning_job(&self, job: &FineTuningJob) -> Result<()> {
         let key = format!("tenants/{}/finetuning_jobs/{}", job.tenant_id.0, job.id);
-        let data = serde_json::to_vec(job)
-            .map_err(|e| Error::SerializationError(format!("Failed to serialize fine-tuning job: {}", e)))?;
+        let data = serde_json::to_vec(job).map_err(|e| {
+            Error::SerializationError(format!("Failed to serialize fine-tuning job: {}", e))
+        })?;
 
         self.backend.set("metadata", key.as_bytes(), &data)
     }
@@ -219,6 +228,9 @@ impl MetadataStore {
         cluster_id: &str,
     ) -> Result<Vec<FineTuningJob>> {
         let jobs = self.list_finetuning_jobs(tenant_id)?;
-        Ok(jobs.into_iter().filter(|j| j.cluster_id == cluster_id).collect())
+        Ok(jobs
+            .into_iter()
+            .filter(|j| j.cluster_id == cluster_id)
+            .collect())
     }
 }

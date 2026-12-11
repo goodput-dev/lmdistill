@@ -1,14 +1,18 @@
-use anyhow::Result;
 use crate::cli::WorkerType;
 use crate::config::Config;
-use lmdistill_storage::{SledBackend, MetadataStore, ObservationStore};
-use lmdistill_worker::{ClusteringWorker, JudgeWorker, JudgeJob, FineTuningWorker};
+use anyhow::Result;
 use lmdistill_core::TenantId;
-use std::sync::Arc;
+use lmdistill_storage::{MetadataStore, ObservationStore, SledBackend};
+use lmdistill_worker::{ClusteringWorker, FineTuningWorker, JudgeJob, JudgeWorker};
 use std::env;
+use std::sync::Arc;
 
 /// Run in worker mode - background processing only
-pub async fn run_worker_mode(worker_type: WorkerType, proxy_addr: &str, config: Config) -> Result<()> {
+pub async fn run_worker_mode(
+    worker_type: WorkerType,
+    proxy_addr: &str,
+    config: Config,
+) -> Result<()> {
     tracing::info!("Starting LMDistill in WORKER mode...");
     tracing::info!("Worker type: {:?}", worker_type);
     tracing::info!("Proxy address: {}", proxy_addr);
@@ -274,9 +278,7 @@ async fn run_finetuning_worker(
 }
 
 /// Run the snapshot worker
-async fn run_snapshot_worker(
-    observation_store: Arc<ObservationStore>,
-) -> Result<()> {
+async fn run_snapshot_worker(observation_store: Arc<ObservationStore>) -> Result<()> {
     tracing::info!("Starting snapshot exporter...");
 
     // Run snapshot export periodically
@@ -333,7 +335,9 @@ async fn run_all_workers(
         let observation_store = Arc::clone(&observation_store);
         let embeddings = Arc::clone(&embeddings);
         tokio::spawn(async move {
-            if let Err(e) = run_clustering_worker(metadata_store, observation_store, embeddings).await {
+            if let Err(e) =
+                run_clustering_worker(metadata_store, observation_store, embeddings).await
+            {
                 tracing::error!("Clustering worker failed: {}", e);
             }
         })

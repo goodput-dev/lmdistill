@@ -1,8 +1,8 @@
 use anyhow::Result;
+use parking_lot::RwLock;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::sync::Arc;
-use parking_lot::RwLock;
 
 /// HTTP client for plugin scripts with URL whitelisting
 /// Provides safe HTTP access to plugins with security controls
@@ -56,10 +56,7 @@ impl PluginHttpClient {
             anyhow::bail!("URL not whitelisted: {}", url);
         }
 
-        let response = self.client
-            .get(url)
-            .send()
-            .await?;
+        let response = self.client.get(url).send().await?;
 
         if !response.status().is_success() {
             anyhow::bail!("HTTP request failed with status: {}", response.status());
@@ -81,11 +78,7 @@ impl PluginHttpClient {
             anyhow::bail!("URL not whitelisted: {}", url);
         }
 
-        let response = self.client
-            .post(url)
-            .json(body)
-            .send()
-            .await?;
+        let response = self.client.post(url).json(body).send().await?;
 
         if !response.status().is_success() {
             anyhow::bail!("HTTP request failed with status: {}", response.status());

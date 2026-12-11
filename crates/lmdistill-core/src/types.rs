@@ -1,8 +1,8 @@
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
+use uuid::Uuid;
 
 /// Tenant identifier
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -93,18 +93,17 @@ impl MessageContent {
     pub fn as_text(&self) -> String {
         match self {
             MessageContent::Text(s) => s.clone(),
-            MessageContent::Parts(parts) => {
-                parts.iter()
-                    .filter_map(|p| {
-                        if let ContentPart::Text { text } = p {
-                            Some(text.as_str())
-                        } else {
-                            None
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            }
+            MessageContent::Parts(parts) => parts
+                .iter()
+                .filter_map(|p| {
+                    if let ContentPart::Text { text } = p {
+                        Some(text.as_str())
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
         }
     }
 }
@@ -180,7 +179,11 @@ pub struct Tool {
 
 impl Tool {
     /// Create a function tool
-    pub fn function(name: impl Into<String>, description: impl Into<String>, parameters: serde_json::Value) -> Self {
+    pub fn function(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        parameters: serde_json::Value,
+    ) -> Self {
         Self {
             tool_type: "function".to_string(),
             function: FunctionDefinition {
@@ -288,9 +291,7 @@ pub enum ResponseFormat {
     /// JSON object response
     JsonObject,
     /// JSON schema response (structured output)
-    JsonSchema {
-        json_schema: JsonSchemaSpec,
-    },
+    JsonSchema { json_schema: JsonSchemaSpec },
 }
 
 impl ResponseFormat {
@@ -717,11 +718,7 @@ pub struct ObservationEnvelope {
 }
 
 impl ObservationEnvelope {
-    pub fn new(
-        metadata: RequestMetadata,
-        request: ChatRequest,
-        response: ChatResponse,
-    ) -> Self {
+    pub fn new(metadata: RequestMetadata, request: ChatRequest, response: ChatResponse) -> Self {
         Self {
             metadata,
             request,

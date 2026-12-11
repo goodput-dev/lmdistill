@@ -1,11 +1,11 @@
+use crate::{ClusteringWorker, FineTuningWorker, JudgeWorker, MessageBus, WorkerJobMessage};
 use anyhow::Result;
 use lmdistill_core::TenantId;
-use lmdistill_storage::{MetadataStore, ObservationStore};
 use lmdistill_router::EmbeddingService;
-use crate::{ClusteringWorker, JudgeWorker, FineTuningWorker, MessageBus, WorkerJobMessage};
+use lmdistill_storage::{MetadataStore, ObservationStore};
 use std::sync::Arc;
-use tokio::task::JoinHandle;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
 /// Message types for worker communication
 #[derive(Debug, Clone)]
@@ -17,7 +17,10 @@ pub enum WorkerMessage {
     /// Run judge evaluation
     RunJudge(TenantId),
     /// Run fine-tuning for a cluster
-    RunFineTuning { tenant_id: TenantId, cluster_id: String },
+    RunFineTuning {
+        tenant_id: TenantId,
+        cluster_id: String,
+    },
     /// Health check ping
     Ping,
 }
@@ -98,11 +101,8 @@ impl WorkerOrchestrator {
         let embedding_service = Arc::clone(&self.embedding_service);
 
         let handle = tokio::spawn(async move {
-            let worker = ClusteringWorker::new(
-                metadata_store.clone(),
-                observation_store,
-                embedding_service,
-            );
+            let worker =
+                ClusteringWorker::new(metadata_store.clone(), observation_store, embedding_service);
             let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(300)); // 5 minutes
 
             loop {
@@ -248,7 +248,9 @@ impl WorkerOrchestrator {
     pub async fn start_finetuning_worker(&mut self) -> Result<()> {
         tracing::info!("Starting fine-tuning worker...");
 
-        let api_key = self.openai_api_key.clone()
+        let api_key = self
+            .openai_api_key
+            .clone()
             .ok_or_else(|| anyhow::anyhow!("OpenAI API key not set. Use with_openai_key()"))?;
 
         let (tx, mut rx) = mpsc::channel::<WorkerMessage>(100);
@@ -258,11 +260,7 @@ impl WorkerOrchestrator {
         let observation_store = Arc::clone(&self.observation_store);
 
         let handle = tokio::spawn(async move {
-            let worker = FineTuningWorker::new(
-                metadata_store,
-                observation_store,
-                api_key,
-            );
+            let worker = FineTuningWorker::new(metadata_store, observation_store, api_key);
 
             loop {
                 tokio::select! {
@@ -316,7 +314,8 @@ impl WorkerOrchestrator {
                 bus.publish(&WorkerJobMessage::ClusteringJob {
                     tenant_id,
                     priority: 5,
-                }).await?;
+                })
+                .await?;
             }
         } else {
             // Use local channel
@@ -335,12 +334,17 @@ impl WorkerOrchestrator {
                 bus.publish(&WorkerJobMessage::FineTuningJob {
                     tenant_id,
                     cluster_id,
-                }).await?;
+                })
+                .await?;
             }
         } else {
             // Use local channel
             if let Some(tx) = &self.finetuning_tx {
-                tx.send(WorkerMessage::RunFineTuning { tenant_id, cluster_id }).await?;
+                tx.send(WorkerMessage::RunFineTuning {
+                    tenant_id,
+                    cluster_id,
+                })
+                .await?;
             }
         }
         Ok(())

@@ -1,16 +1,15 @@
-use actix_web::{web, HttpRequest, HttpResponse, Error as ActixError};
-use actix_web::http::header::{CONTENT_TYPE, HeaderValue};
-use lmdistill_core::{
-    ChatRequest, TenantId, RequestId, RequestMetadata, ObservationEnvelope,
-    ProviderType,
-};
-use lmdistill_plugin::{HookType, HookResult, rhai};
 use crate::app_state::AppState;
-use crate::providers::{Provider, create_provider};
-use std::sync::Arc;
+use crate::providers::{create_provider, Provider};
+use actix_web::http::header::{HeaderValue, CONTENT_TYPE};
+use actix_web::{web, Error as ActixError, HttpRequest, HttpResponse};
 use chrono::Utc;
 use futures::StreamExt;
-use serde::{Serialize, Deserialize};
+use lmdistill_core::{
+    ChatRequest, ObservationEnvelope, ProviderType, RequestId, RequestMetadata, TenantId,
+};
+use lmdistill_plugin::{rhai, HookResult, HookType};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 /// Context passed to plugin hooks
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,7 +25,9 @@ pub struct PluginContext {
 
 /// Extract prompt preview for plugin context
 fn extract_prompt_preview(request: &ChatRequest) -> String {
-    request.messages.iter()
+    request
+        .messages
+        .iter()
         .filter(|m| m.role == "user")
         .map(|m| m.content_text())
         .collect::<Vec<_>>()
@@ -75,13 +76,15 @@ pub async fn chat_completions(
     let start_time = std::time::Instant::now();
 
     // Get tenant config
-    let tenant_config = state.metadata_store
+    let tenant_config = state
+        .metadata_store
         .get_tenant(&tenant_id)
         .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
 
     // Route request through semantic router
-    let routing_decision = state.router
+    let routing_decision = state
+        .router
         .select_model(&tenant_id, &chat_request)
         .await
         .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
@@ -104,7 +107,8 @@ pub async fn chat_completions(
     };
 
     // Execute pre_route hook
-    let hook_result = state.plugin_engine
+    let hook_result = state
+        .plugin_engine
         .execute_hook_async(HookType::PreRoute, pre_route_context)
         .await;
 
@@ -114,8 +118,14 @@ pub async fn chat_completions(
             if let Some(map) = result.try_cast::<rhai::Map>() {
                 // Check for block action
                 if let Some(action) = map.get("action") {
-                    if action.clone().into_string().map(|s| s == "block").unwrap_or(false) {
-                        let reason = map.get("reason")
+                    if action
+                        .clone()
+                        .into_string()
+                        .map(|s| s == "block")
+                        .unwrap_or(false)
+                    {
+                        let reason = map
+                            .get("reason")
                             .map(|r| r.clone().into_string().unwrap_or_default())
                             .unwrap_or_else(|| "Blocked by plugin".to_string());
                         tracing::warn!("Request blocked by pre_route hook: {}", reason);
@@ -138,7 +148,10 @@ pub async fn chat_completions(
             }
         }
         HookResult::Error(err) => {
-            tracing::warn!("pre_route hook failed: {}, continuing with default behavior", err);
+            tracing::warn!(
+                "pre_route hook failed: {}, continuing with default behavior",
+                err
+            );
         }
         HookResult::Timeout => {
             tracing::warn!("pre_route hook timed out, continuing with default behavior");
@@ -155,9 +168,10 @@ pub async fn chat_completions(
         .get(provider_name)
         .or_else(|| tenant_config.provider_credentials.get("openai"))
         .ok_or_else(|| {
-            actix_web::error::ErrorInternalServerError(
-                format!("No credentials for provider '{}' or fallback 'openai'", provider_name)
-            )
+            actix_web::error::ErrorInternalServerError(format!(
+                "No credentials for provider '{}' or fallback 'openai'",
+                provider_name
+            ))
         })?;
 
     // Create provider using factory
@@ -175,7 +189,8 @@ pub async fn chat_completions(
             provider_name.to_string(),
             start_time,
             state,
-        ).await;
+        )
+        .await;
     }
 
     // Non-streaming: Forward request to provider
@@ -221,7 +236,8 @@ pub async fn chat_completions(
         latency_ms: Some(latency_ms),
     };
 
-    let _post_hook_result = state.plugin_engine
+    let _post_hook_result = state
+        .plugin_engine
         .execute_hook_async(HookType::PostRoute, post_route_context)
         .await;
 
@@ -261,16 +277,17 @@ async fn handle_streaming_request(
         .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
 
     // Create SSE response stream
-    let sse_stream = stream.map(move |chunk_result| {
-        match chunk_result {
-            Ok(chunk) => {
-                let json = serde_json::to_string(&chunk).unwrap_or_default();
-                Ok::<_, ActixError>(actix_web::web::Bytes::from(format!("data: {}\n\n", json)))
-            }
-            Err(e) => {
-                tracing::error!("Stream error: {}", e);
-                Ok(actix_web::web::Bytes::from(format!("data: {{\"error\": \"{}\"}}\n\n", e)))
-            }
+    let sse_stream = stream.map(move |chunk_result| match chunk_result {
+        Ok(chunk) => {
+            let json = serde_json::to_string(&chunk).unwrap_or_default();
+            Ok::<_, ActixError>(actix_web::web::Bytes::from(format!("data: {}\n\n", json)))
+        }
+        Err(e) => {
+            tracing::error!("Stream error: {}", e);
+            Ok(actix_web::web::Bytes::from(format!(
+                "data: {{\"error\": \"{}\"}}\n\n",
+                e
+            )))
         }
     });
 
@@ -308,7 +325,10 @@ async fn handle_streaming_request(
             // For streaming, we just record the metadata
             // Full response would need to be assembled from chunks
             crate::metrics::record_observation(&tenant_id_clone.0);
-            tracing::debug!("Streaming request recorded for tenant {}", tenant_id_clone.0);
+            tracing::debug!(
+                "Streaming request recorded for tenant {}",
+                tenant_id_clone.0
+            );
             let _ = metadata; // Use metadata to avoid unused warning
             let _ = obs_store;
         }
@@ -421,11 +441,9 @@ pub async fn health() -> HttpResponse {
 /// GET /metrics (Prometheus)
 pub async fn metrics() -> HttpResponse {
     match crate::metrics::export_metrics() {
-        Ok(metrics_output) => {
-            HttpResponse::Ok()
-                .content_type("text/plain; version=0.0.4")
-                .body(metrics_output)
-        }
+        Ok(metrics_output) => HttpResponse::Ok()
+            .content_type("text/plain; version=0.0.4")
+            .body(metrics_output),
         Err(e) => {
             tracing::error!("Failed to export metrics: {}", e);
             HttpResponse::InternalServerError().body("Failed to export metrics")
@@ -454,9 +472,18 @@ mod tests {
     #[test]
     fn test_determine_provider_for_anthropic_models() {
         // Claude models
-        assert_eq!(determine_provider_for_model("claude-3-opus-20240229").1, "anthropic");
-        assert_eq!(determine_provider_for_model("claude-3-sonnet-20240229").1, "anthropic");
-        assert_eq!(determine_provider_for_model("claude-3-haiku-20240307").1, "anthropic");
+        assert_eq!(
+            determine_provider_for_model("claude-3-opus-20240229").1,
+            "anthropic"
+        );
+        assert_eq!(
+            determine_provider_for_model("claude-3-sonnet-20240229").1,
+            "anthropic"
+        );
+        assert_eq!(
+            determine_provider_for_model("claude-3-haiku-20240307").1,
+            "anthropic"
+        );
         assert_eq!(determine_provider_for_model("Claude-3-Opus").1, "anthropic");
 
         // Verify provider type
@@ -480,7 +507,10 @@ mod tests {
     fn test_determine_provider_for_azure_models() {
         // Azure-prefixed models
         assert_eq!(determine_provider_for_model("azure-gpt-4").1, "azure");
-        assert_eq!(determine_provider_for_model("my-azure-deployment").1, "azure");
+        assert_eq!(
+            determine_provider_for_model("my-azure-deployment").1,
+            "azure"
+        );
 
         // Verify provider type
         let (provider_type, _) = determine_provider_for_model("azure-gpt-4");
@@ -490,8 +520,14 @@ mod tests {
     #[test]
     fn test_determine_provider_for_bedrock_models() {
         // Bedrock and Titan models
-        assert_eq!(determine_provider_for_model("amazon.titan-text").1, "bedrock");
-        assert_eq!(determine_provider_for_model("bedrock-claude-v2").1, "bedrock");
+        assert_eq!(
+            determine_provider_for_model("amazon.titan-text").1,
+            "bedrock"
+        );
+        assert_eq!(
+            determine_provider_for_model("bedrock-claude-v2").1,
+            "bedrock"
+        );
         assert_eq!(determine_provider_for_model("titan-express").1, "bedrock");
 
         // Verify provider type

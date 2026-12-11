@@ -1,10 +1,10 @@
 use anyhow::Result;
-use lmdistill_core::{TenantId, Cluster, FineTuningJob, JobStatus};
+use chrono::Utc;
+use lmdistill_core::{Cluster, FineTuningJob, JobStatus, TenantId};
 use lmdistill_storage::{MetadataStore, ObservationStore};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use std::path::PathBuf;
-use chrono::Utc;
+use std::sync::Arc;
 
 /// Fine-tuning worker for creating specialized models from clusters
 /// Generates training data from clustered observations and manages fine-tuning jobs
@@ -95,7 +95,9 @@ impl FineTuningWorker {
         );
 
         // Get cluster information
-        let cluster = self.metadata_store.get_cluster(tenant_id, cluster_id)?
+        let cluster = self
+            .metadata_store
+            .get_cluster(tenant_id, cluster_id)?
             .ok_or_else(|| anyhow::anyhow!("Cluster not found: {}", cluster_id))?;
 
         tracing::info!(
@@ -124,7 +126,9 @@ impl FineTuningWorker {
 
         // Create fine-tuning job
         let base_model = cluster.recommended_model.clone();
-        let provider_job = self.create_openai_finetune(&file_id, &base_model, cluster_id).await?;
+        let provider_job = self
+            .create_openai_finetune(&file_id, &base_model, cluster_id)
+            .await?;
 
         // Create job record
         let job = FineTuningJob {
@@ -172,13 +176,19 @@ impl FineTuningWorker {
 
         for obs in all_observations {
             // Extract prompt from observation
-            let prompt: String = obs.request.messages.iter()
+            let prompt: String = obs
+                .request
+                .messages
+                .iter()
                 .map(|m| m.content_text())
                 .collect::<Vec<_>>()
                 .join("\n");
 
             // Extract response
-            let response = obs.response.choices.first()
+            let response = obs
+                .response
+                .choices
+                .first()
                 .map(|c| c.message.content_text())
                 .unwrap_or_default();
 
@@ -231,7 +241,8 @@ impl FineTuningWorker {
 
         // Read file content
         let file_content = std::fs::read_to_string(filepath)?;
-        let filename = filepath.file_name()
+        let filename = filepath
+            .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("training.jsonl");
 
@@ -308,7 +319,10 @@ impl FineTuningWorker {
         let client = reqwest::Client::new();
 
         let response = client
-            .get(&format!("{}/fine_tuning/jobs/{}", self.base_url, provider_job_id))
+            .get(&format!(
+                "{}/fine_tuning/jobs/{}",
+                self.base_url, provider_job_id
+            ))
             .header("Authorization", format!("Bearer {}", self.api_key))
             .send()
             .await?;
@@ -371,7 +385,11 @@ impl FineTuningWorker {
 
         while job.status == JobStatus::Pending || job.status == JobStatus::Running {
             if attempts >= max_attempts {
-                tracing::warn!("Fine-tuning job {} still running after {} attempts", job.id, attempts);
+                tracing::warn!(
+                    "Fine-tuning job {} still running after {} attempts",
+                    job.id,
+                    attempts
+                );
                 break;
             }
 
@@ -399,31 +417,40 @@ impl FineTuningWorker {
 
     /// List all fine-tuning jobs for a tenant
     pub fn list_jobs(&self, tenant_id: &TenantId) -> Result<Vec<FineTuningJob>> {
-        self.metadata_store.list_finetuning_jobs(tenant_id)
+        self.metadata_store
+            .list_finetuning_jobs(tenant_id)
             .map_err(|e| anyhow::anyhow!("Failed to list fine-tuning jobs: {}", e))
     }
 
     /// Get a specific fine-tuning job
     pub fn get_job(&self, tenant_id: &TenantId, job_id: &str) -> Result<Option<FineTuningJob>> {
-        self.metadata_store.get_finetuning_job(tenant_id, job_id)
+        self.metadata_store
+            .get_finetuning_job(tenant_id, job_id)
             .map_err(|e| anyhow::anyhow!("Failed to get fine-tuning job: {}", e))
     }
 
     /// Save a fine-tuning job to storage
     pub fn save_job(&self, job: &FineTuningJob) -> Result<()> {
-        self.metadata_store.set_finetuning_job(job)
+        self.metadata_store
+            .set_finetuning_job(job)
             .map_err(|e| anyhow::anyhow!("Failed to save fine-tuning job: {}", e))
     }
 
     /// Delete a fine-tuning job from storage
     pub fn delete_job(&self, tenant_id: &TenantId, job_id: &str) -> Result<()> {
-        self.metadata_store.delete_finetuning_job(tenant_id, job_id)
+        self.metadata_store
+            .delete_finetuning_job(tenant_id, job_id)
             .map_err(|e| anyhow::anyhow!("Failed to delete fine-tuning job: {}", e))
     }
 
     /// List jobs by status
-    pub fn list_jobs_by_status(&self, tenant_id: &TenantId, status: JobStatus) -> Result<Vec<FineTuningJob>> {
-        self.metadata_store.list_finetuning_jobs_by_status(tenant_id, status)
+    pub fn list_jobs_by_status(
+        &self,
+        tenant_id: &TenantId,
+        status: JobStatus,
+    ) -> Result<Vec<FineTuningJob>> {
+        self.metadata_store
+            .list_finetuning_jobs_by_status(tenant_id, status)
             .map_err(|e| anyhow::anyhow!("Failed to list jobs by status: {}", e))
     }
 
@@ -432,7 +459,10 @@ impl FineTuningWorker {
         let client = reqwest::Client::new();
 
         let response = client
-            .post(&format!("{}/fine_tuning/jobs/{}/cancel", self.base_url, provider_job_id))
+            .post(&format!(
+                "{}/fine_tuning/jobs/{}/cancel",
+                self.base_url, provider_job_id
+            ))
             .header("Authorization", format!("Bearer {}", self.api_key))
             .send()
             .await?;
@@ -483,11 +513,8 @@ mod tests {
         let metadata_store = Arc::new(MetadataStore::new(backend.clone()));
         let observation_store = Arc::new(ObservationStore::new(backend));
 
-        let worker = FineTuningWorker::new(
-            metadata_store,
-            observation_store,
-            "test-key".to_string(),
-        );
+        let worker =
+            FineTuningWorker::new(metadata_store, observation_store, "test-key".to_string());
 
         assert_eq!(worker.map_openai_status("queued"), JobStatus::Pending);
         assert_eq!(worker.map_openai_status("running"), JobStatus::Running);
@@ -507,11 +534,8 @@ mod tests {
         let metadata_store = Arc::new(MetadataStore::new(backend.clone()));
         let observation_store = Arc::new(ObservationStore::new(backend));
 
-        let worker = FineTuningWorker::new(
-            metadata_store,
-            observation_store,
-            "test-key".to_string(),
-        );
+        let worker =
+            FineTuningWorker::new(metadata_store, observation_store, "test-key".to_string());
 
         assert_eq!(worker.api_key, "test-key");
         assert_eq!(worker.base_url, "https://api.openai.com/v1");
@@ -528,11 +552,9 @@ mod tests {
         let metadata_store = Arc::new(MetadataStore::new(backend.clone()));
         let observation_store = Arc::new(ObservationStore::new(backend));
 
-        let worker = FineTuningWorker::new(
-            metadata_store,
-            observation_store,
-            "test-key".to_string(),
-        ).with_training_dir(PathBuf::from("/tmp/custom"));
+        let worker =
+            FineTuningWorker::new(metadata_store, observation_store, "test-key".to_string())
+                .with_training_dir(PathBuf::from("/tmp/custom"));
 
         assert_eq!(worker.training_data_dir, PathBuf::from("/tmp/custom"));
     }

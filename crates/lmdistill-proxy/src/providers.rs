@@ -1,14 +1,14 @@
+use chrono::Utc;
+use futures::Stream;
 use lmdistill_core::{
-    ChatRequest, ChatResponse, ChatCompletionChunk, Error, Result,
-    ChatMessage, ChatChoice, Usage, MessageContent, ProviderType, ProviderCredentials,
+    ChatChoice, ChatCompletionChunk, ChatMessage, ChatRequest, ChatResponse, Error, MessageContent,
+    ProviderCredentials, ProviderType, Result, Usage,
 };
 use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
-use std::pin::Pin;
-use futures::Stream;
-use serde::{Deserialize, Serialize};
-use chrono::Utc;
 
 /// Type alias for streaming response
 pub type ChunkStream = Pin<Box<dyn Stream<Item = Result<ChatCompletionChunk>> + Send>>;
@@ -57,7 +57,8 @@ impl Provider for OpenAIProvider {
     async fn chat_completion(&self, request: ChatRequest) -> Result<ChatResponse> {
         let url = format!("{}/chat/completions", self.base_url);
 
-        let response = self.client
+        let response = self
+            .client
             .post(&url)
             .header("Authorization", format!("Bearer {}", self.api_key))
             .header("Content-Type", "application/json")
@@ -89,7 +90,8 @@ impl Provider for OpenAIProvider {
 
         let url = format!("{}/chat/completions", self.base_url);
 
-        let response = self.client
+        let response = self
+            .client
             .post(&url)
             .header("Authorization", format!("Bearer {}", self.api_key))
             .header("Content-Type", "application/json")
@@ -250,7 +252,11 @@ impl AnthropicProvider {
                 system_prompt = Some(msg.content_text());
             } else {
                 messages.push(AnthropicMessage {
-                    role: if msg.role == "assistant" { "assistant".to_string() } else { "user".to_string() },
+                    role: if msg.role == "assistant" {
+                        "assistant".to_string()
+                    } else {
+                        "user".to_string()
+                    },
                     content: msg.content_text(),
                 });
             }
@@ -268,7 +274,9 @@ impl AnthropicProvider {
 
     /// Convert Anthropic response to OpenAI format
     fn convert_response(&self, response: AnthropicResponse) -> ChatResponse {
-        let content = response.content.first()
+        let content = response
+            .content
+            .first()
             .map(|c| c.text.clone())
             .unwrap_or_default();
 
@@ -305,7 +313,8 @@ impl Provider for AnthropicProvider {
         let url = format!("{}/v1/messages", self.base_url);
         let anthropic_request = self.convert_request(&request);
 
-        let response = self.client
+        let response = self
+            .client
             .post(&url)
             .header("x-api-key", &self.api_key)
             .header("anthropic-version", "2023-06-01")
@@ -324,10 +333,9 @@ impl Provider for AnthropicProvider {
             )));
         }
 
-        let anthropic_response: AnthropicResponse = response
-            .json()
-            .await
-            .map_err(|e| Error::ProviderError(format!("Failed to parse Anthropic response: {}", e)))?;
+        let anthropic_response: AnthropicResponse = response.json().await.map_err(|e| {
+            Error::ProviderError(format!("Failed to parse Anthropic response: {}", e))
+        })?;
 
         Ok(self.convert_response(anthropic_response))
     }
@@ -342,8 +350,10 @@ impl Provider for AnthropicProvider {
             object: "chat.completion.chunk".to_string(),
             created: response.created,
             model: response.model,
-            choices: response.choices.into_iter().map(|c| {
-                lmdistill_core::ChunkChoice {
+            choices: response
+                .choices
+                .into_iter()
+                .map(|c| lmdistill_core::ChunkChoice {
                     index: c.index,
                     delta: lmdistill_core::ChunkDelta {
                         role: Some("assistant".to_string()),
@@ -352,8 +362,8 @@ impl Provider for AnthropicProvider {
                     },
                     finish_reason: c.finish_reason,
                     logprobs: None,
-                }
-            }).collect(),
+                })
+                .collect(),
             usage: response.usage,
             system_fingerprint: None,
         };
@@ -411,7 +421,8 @@ impl Provider for AzureOpenAIProvider {
             self.endpoint, self.deployment, self.api_version
         );
 
-        let response = self.client
+        let response = self
+            .client
             .post(&url)
             .header("api-key", &self.api_key)
             .header("Content-Type", "application/json")
@@ -445,7 +456,8 @@ impl Provider for AzureOpenAIProvider {
             self.endpoint, self.deployment, self.api_version
         );
 
-        let response = self.client
+        let response = self
+            .client
             .post(&url)
             .header("api-key", &self.api_key)
             .header("Content-Type", "application/json")
@@ -597,11 +609,19 @@ impl GoogleProvider {
 
     /// Convert OpenAI format to Google format
     fn convert_request(&self, request: &ChatRequest) -> GoogleRequest {
-        let contents: Vec<GoogleContent> = request.messages.iter()
+        let contents: Vec<GoogleContent> = request
+            .messages
+            .iter()
             .filter(|m| m.role != "system") // Google handles system differently
             .map(|msg| GoogleContent {
-                role: if msg.role == "assistant" { "model".to_string() } else { "user".to_string() },
-                parts: vec![GooglePart { text: msg.content_text() }],
+                role: if msg.role == "assistant" {
+                    "model".to_string()
+                } else {
+                    "user".to_string()
+                },
+                parts: vec![GooglePart {
+                    text: msg.content_text(),
+                }],
             })
             .collect();
 
@@ -619,12 +639,16 @@ impl GoogleProvider {
 
     /// Convert Google response to OpenAI format
     fn convert_response(&self, response: GoogleResponse, model: &str) -> ChatResponse {
-        let content = response.candidates.first()
+        let content = response
+            .candidates
+            .first()
             .and_then(|c| c.content.parts.first())
             .map(|p| p.text.clone())
             .unwrap_or_default();
 
-        let finish_reason = response.candidates.first()
+        let finish_reason = response
+            .candidates
+            .first()
             .and_then(|c| c.finish_reason.clone());
 
         let usage = response.usage_metadata.map(|u| Usage {
@@ -666,7 +690,8 @@ impl Provider for GoogleProvider {
         );
         let google_request = self.convert_request(&request);
 
-        let response = self.client
+        let response = self
+            .client
             .post(&url)
             .header("Content-Type", "application/json")
             .json(&google_request)
@@ -701,8 +726,10 @@ impl Provider for GoogleProvider {
             object: "chat.completion.chunk".to_string(),
             created: response.created,
             model: response.model,
-            choices: response.choices.into_iter().map(|c| {
-                lmdistill_core::ChunkChoice {
+            choices: response
+                .choices
+                .into_iter()
+                .map(|c| lmdistill_core::ChunkChoice {
                     index: c.index,
                     delta: lmdistill_core::ChunkDelta {
                         role: Some("assistant".to_string()),
@@ -711,8 +738,8 @@ impl Provider for GoogleProvider {
                     },
                     finish_reason: c.finish_reason,
                     logprobs: None,
-                }
-            }).collect(),
+                })
+                .collect(),
             usage: response.usage,
             system_fingerprint: None,
         };
@@ -751,15 +778,16 @@ pub fn create_provider(credentials: &ProviderCredentials) -> Arc<dyn Provider> {
             Arc::new(provider)
         }
         ProviderType::Azure => {
-            let endpoint = credentials.base_url.clone()
+            let endpoint = credentials
+                .base_url
+                .clone()
                 .unwrap_or_else(|| "https://your-resource.openai.azure.com".to_string());
-            let deployment = credentials.deployment.clone()
+            let deployment = credentials
+                .deployment
+                .clone()
                 .unwrap_or_else(|| "gpt-4".to_string());
-            let mut provider = AzureOpenAIProvider::new(
-                credentials.api_key.clone(),
-                endpoint,
-                deployment,
-            );
+            let mut provider =
+                AzureOpenAIProvider::new(credentials.api_key.clone(), endpoint, deployment);
             if let Some(ref api_version) = credentials.api_version {
                 provider = provider.with_api_version(api_version.clone());
             }
@@ -775,7 +803,9 @@ pub fn create_provider(credentials: &ProviderCredentials) -> Arc<dyn Provider> {
         ProviderType::Bedrock => {
             // Bedrock requires AWS SDK integration
             // For now, fall back to OpenAI-compatible endpoint
-            tracing::warn!("Bedrock provider not fully implemented, using OpenAI-compatible fallback");
+            tracing::warn!(
+                "Bedrock provider not fully implemented, using OpenAI-compatible fallback"
+            );
             let mut provider = OpenAIProvider::new(credentials.api_key.clone());
             if let Some(ref base_url) = credentials.base_url {
                 provider = provider.with_base_url(base_url.clone());

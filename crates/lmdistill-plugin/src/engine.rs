@@ -1,11 +1,11 @@
-use crate::hooks::{HookType, HookResult};
+use crate::hooks::{HookResult, HookType};
 use crate::metrics::PluginMetrics;
 use lmdistill_core::{Error, Result};
-use rhai::{Engine, AST, Scope, Dynamic};
+use parking_lot::RwLock;
+use rhai::{Dynamic, Engine, Scope, AST};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-use parking_lot::RwLock;
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
@@ -67,7 +67,8 @@ impl PluginEngine {
         let script = std::fs::read_to_string(&path)
             .map_err(|e| Error::PluginError(format!("Failed to read script: {}", e)))?;
 
-        let ast = self.engine
+        let ast = self
+            .engine
             .compile(&script)
             .map_err(|e| Error::PluginError(format!("Failed to compile script: {}", e)))?;
 
@@ -80,7 +81,8 @@ impl PluginEngine {
 
     /// Register a hook handler
     pub fn register_hook(&self, hook_type: HookType, script_name: String) {
-        self.hooks.write()
+        self.hooks
+            .write()
             .entry(hook_type)
             .or_insert_with(Vec::new)
             .push(script_name);
@@ -108,7 +110,8 @@ impl PluginEngine {
 
             // Record metrics
             let duration = start.elapsed();
-            self.metrics.record_execution(hook_type, script_name, duration, result.is_success());
+            self.metrics
+                .record_execution(hook_type, script_name, duration, result.is_success());
 
             if result.is_success() {
                 return result;
@@ -161,7 +164,8 @@ impl PluginEngine {
             }
 
             HookResult::NoHook
-        }).await;
+        })
+        .await;
 
         match result {
             Ok(hook_result) => hook_result,
@@ -252,7 +256,10 @@ impl PluginEngine {
         let _timeout = Duration::from_millis(hook_type.timeout_ms());
 
         // Execute with timeout (simplified - would use tokio timeout in production)
-        match self.engine.call_fn::<Dynamic>(&mut scope, &ast, hook_fn, ()) {
+        match self
+            .engine
+            .call_fn::<Dynamic>(&mut scope, &ast, hook_fn, ())
+        {
             Ok(result) => HookResult::Success(result),
             Err(e) => HookResult::Error(format!("Hook execution failed: {}", e)),
         }
@@ -368,7 +375,8 @@ impl PluginEngine {
     /// Register a plugin from script content (combined load + hook registration)
     pub fn register_plugin(&self, name: &str, hook_type: HookType, script: &str) -> Result<()> {
         // Compile the script
-        let ast = self.engine
+        let ast = self
+            .engine
             .compile(script)
             .map_err(|e| Error::PluginError(format!("Failed to compile script: {}", e)))?;
 
@@ -445,9 +453,7 @@ fn json_to_dynamic(value: &serde_json::Value) -> Dynamic {
             let rhai_arr: rhai::Array = arr.iter().map(json_to_dynamic).collect();
             Dynamic::from(rhai_arr)
         }
-        serde_json::Value::Object(obj) => {
-            Dynamic::from(json_object_to_map(obj))
-        }
+        serde_json::Value::Object(obj) => Dynamic::from(json_object_to_map(obj)),
     }
 }
 
@@ -473,10 +479,7 @@ fn dynamic_to_json(value: &Dynamic) -> Option<serde_json::Value> {
     } else if let Some(s) = value.clone().try_cast::<String>() {
         Some(serde_json::Value::String(s))
     } else if let Some(arr) = value.clone().try_cast::<rhai::Array>() {
-        let json_arr: Vec<serde_json::Value> = arr
-            .iter()
-            .filter_map(dynamic_to_json)
-            .collect();
+        let json_arr: Vec<serde_json::Value> = arr.iter().filter_map(dynamic_to_json).collect();
         Some(serde_json::Value::Array(json_arr))
     } else if let Some(map) = value.clone().try_cast::<rhai::Map>() {
         let mut json_obj = serde_json::Map::new();

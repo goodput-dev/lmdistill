@@ -1,21 +1,18 @@
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
-use lmdistill_core::TenantId;
 use async_nng::AsyncSocket;
-use nng::{Socket, Protocol};
+use lmdistill_core::TenantId;
 use nng::options::Options;
+use nng::{Protocol, Socket};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
-use std::sync::Arc;
 
 /// Message types for worker communication via NNG
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum WorkerJobMessage {
     /// Clustering job for a tenant
-    ClusteringJob {
-        tenant_id: TenantId,
-        priority: u8,
-    },
+    ClusteringJob { tenant_id: TenantId, priority: u8 },
     /// Judge evaluation job
     JudgeJob {
         tenant_id: TenantId,
@@ -27,10 +24,7 @@ pub enum WorkerJobMessage {
         cluster_id: String,
     },
     /// Snapshot export job
-    SnapshotJob {
-        tenant_id: TenantId,
-        format: String,
-    },
+    SnapshotJob { tenant_id: TenantId, format: String },
     /// Health check ping
     HealthCheck,
     /// Shutdown signal
@@ -71,7 +65,8 @@ impl MessageBus {
             .map_err(|e| anyhow::anyhow!("Failed to create publisher socket: {:?}", e))?;
 
         let addr = format!("{}/jobs", self.base_addr);
-        socket.listen(&addr)
+        socket
+            .listen(&addr)
             .map_err(|e| anyhow::anyhow!("Failed to bind publisher socket: {:?}", e))?;
 
         tracing::info!("NNG publisher listening on: {}", addr);
@@ -86,11 +81,13 @@ impl MessageBus {
             .map_err(|e| anyhow::anyhow!("Failed to create subscriber socket: {:?}", e))?;
 
         // Subscribe to all messages
-        socket.set_opt::<nng::options::protocol::pubsub::Subscribe>(b"".to_vec())
+        socket
+            .set_opt::<nng::options::protocol::pubsub::Subscribe>(b"".to_vec())
             .map_err(|e| anyhow::anyhow!("Failed to subscribe: {:?}", e))?;
 
         let addr = format!("{}/jobs", self.base_addr);
-        socket.dial(&addr)
+        socket
+            .dial(&addr)
             .map_err(|e| anyhow::anyhow!("Failed to connect subscriber socket: {:?}", e))?;
 
         tracing::info!("NNG subscriber connected to: {}", addr);
@@ -104,7 +101,8 @@ impl MessageBus {
             .map_err(|e| anyhow::anyhow!("Failed to create push socket: {:?}", e))?;
 
         let addr = format!("{}/work", self.base_addr);
-        socket.listen(&addr)
+        socket
+            .listen(&addr)
             .map_err(|e| anyhow::anyhow!("Failed to bind push socket: {:?}", e))?;
 
         tracing::info!("NNG push socket listening on: {}", addr);
@@ -118,7 +116,8 @@ impl MessageBus {
             .map_err(|e| anyhow::anyhow!("Failed to create pull socket: {:?}", e))?;
 
         let addr = format!("{}/work", self.base_addr);
-        socket.dial(&addr)
+        socket
+            .dial(&addr)
             .map_err(|e| anyhow::anyhow!("Failed to connect pull socket: {:?}", e))?;
 
         tracing::info!("NNG pull socket connected to: {}", addr);
@@ -128,7 +127,9 @@ impl MessageBus {
 
     /// Publish a job message (broadcast to all subscribers)
     pub async fn publish(&self, message: &WorkerJobMessage) -> Result<()> {
-        let publisher = self.publisher.as_ref()
+        let publisher = self
+            .publisher
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("Publisher not initialized"))?;
 
         let serialized = serde_json::to_vec(message)
@@ -137,7 +138,8 @@ impl MessageBus {
         let nng_msg = nng::Message::from(&serialized[..]);
 
         let mut sock = publisher.lock().await;
-        sock.send(nng_msg, Some(Duration::from_millis(100))).await
+        sock.send(nng_msg, Some(Duration::from_millis(100)))
+            .await
             .map_err(|(_, e)| anyhow::anyhow!("Failed to send message: {:?}", e))?;
 
         tracing::debug!("Published message: {:?}", message);
@@ -146,7 +148,9 @@ impl MessageBus {
 
     /// Receive a job message from subscription with timeout
     pub async fn receive(&self, timeout: Duration) -> Result<Option<WorkerJobMessage>> {
-        let subscriber = self.subscriber.as_ref()
+        let subscriber = self
+            .subscriber
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("Subscriber not initialized"))?;
 
         let mut sock = subscriber.lock().await;
@@ -163,15 +167,15 @@ impl MessageBus {
                 // Timeout - no message available
                 Ok(None)
             }
-            Err(e) => {
-                Err(anyhow::anyhow!("Failed to receive message: {:?}", e))
-            }
+            Err(e) => Err(anyhow::anyhow!("Failed to receive message: {:?}", e)),
         }
     }
 
     /// Push a job for load-balanced distribution
     pub async fn push_job(&self, message: &WorkerJobMessage) -> Result<()> {
-        let push = self.push.as_ref()
+        let push = self
+            .push
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("Push socket not initialized"))?;
 
         let serialized = serde_json::to_vec(message)
@@ -180,7 +184,8 @@ impl MessageBus {
         let nng_msg = nng::Message::from(&serialized[..]);
 
         let mut sock = push.lock().await;
-        sock.send(nng_msg, Some(Duration::from_millis(100))).await
+        sock.send(nng_msg, Some(Duration::from_millis(100)))
+            .await
             .map_err(|(_, e)| anyhow::anyhow!("Failed to push job: {:?}", e))?;
 
         tracing::debug!("Pushed job: {:?}", message);
@@ -189,7 +194,9 @@ impl MessageBus {
 
     /// Pull a job from the work queue with timeout
     pub async fn pull_job(&self, timeout: Duration) -> Result<Option<WorkerJobMessage>> {
-        let pull = self.pull.as_ref()
+        let pull = self
+            .pull
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("Pull socket not initialized"))?;
 
         let mut sock = pull.lock().await;
@@ -206,9 +213,7 @@ impl MessageBus {
                 // Timeout - no job available
                 Ok(None)
             }
-            Err(e) => {
-                Err(anyhow::anyhow!("Failed to pull job: {:?}", e))
-            }
+            Err(e) => Err(anyhow::anyhow!("Failed to pull job: {:?}", e)),
         }
     }
 
@@ -270,7 +275,10 @@ mod tests {
         let deserialized: WorkerJobMessage = serde_json::from_slice(&serialized).unwrap();
 
         match deserialized {
-            WorkerJobMessage::ClusteringJob { tenant_id, priority } => {
+            WorkerJobMessage::ClusteringJob {
+                tenant_id,
+                priority,
+            } => {
                 assert_eq!(tenant_id.0, "test");
                 assert_eq!(priority, 5);
             }
@@ -289,7 +297,10 @@ mod tests {
         let deserialized: WorkerJobMessage = serde_json::from_slice(&serialized).unwrap();
 
         match deserialized {
-            WorkerJobMessage::JudgeJob { tenant_id, request_ids } => {
+            WorkerJobMessage::JudgeJob {
+                tenant_id,
+                request_ids,
+            } => {
                 assert_eq!(tenant_id.0, "test-tenant");
                 assert_eq!(request_ids.len(), 2);
                 assert_eq!(request_ids[0], "req1");
@@ -309,7 +320,10 @@ mod tests {
         let deserialized: WorkerJobMessage = serde_json::from_slice(&serialized).unwrap();
 
         match deserialized {
-            WorkerJobMessage::FineTuningJob { tenant_id, cluster_id } => {
+            WorkerJobMessage::FineTuningJob {
+                tenant_id,
+                cluster_id,
+            } => {
                 assert_eq!(tenant_id.0, "ft-tenant");
                 assert_eq!(cluster_id, "cluster-123");
             }
@@ -366,7 +380,10 @@ mod tests {
             }
             Err(e) => {
                 // NNG initialization can fail in some environments, that's OK
-                eprintln!("NNG initialization failed (expected in some test environments): {}", e);
+                eprintln!(
+                    "NNG initialization failed (expected in some test environments): {}",
+                    e
+                );
             }
         }
     }

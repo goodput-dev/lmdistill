@@ -1,7 +1,7 @@
-use lmdistill_core::{TenantId, ObservationEnvelope, Error, Result};
 use crate::backend::StorageBackend;
+use chrono::{DateTime, Duration, Utc};
+use lmdistill_core::{Error, ObservationEnvelope, Result, TenantId};
 use std::sync::Arc;
-use chrono::{DateTime, Utc, Duration};
 
 /// Result of a paginated query
 #[derive(Debug, Clone)]
@@ -33,14 +33,13 @@ impl ObservationStore {
         let timestamp = observation.metadata.timestamp.timestamp_millis();
         let key = format!(
             "observations/{}/{:016}/{}",
-            tenant_id.0,
-            timestamp,
-            observation.metadata.request_id.0
+            tenant_id.0, timestamp, observation.metadata.request_id.0
         );
 
         // Serialize observation (using JSON for now, rkyv for future optimization)
-        let data = serde_json::to_vec(observation)
-            .map_err(|e| Error::SerializationError(format!("Failed to serialize observation: {}", e)))?;
+        let data = serde_json::to_vec(observation).map_err(|e| {
+            Error::SerializationError(format!("Failed to serialize observation: {}", e))
+        })?;
 
         self.backend.set("observations", key.as_bytes(), &data)
     }
@@ -242,11 +241,7 @@ impl ObservationStore {
     ///
     /// # Returns
     /// Number of observations deleted
-    pub fn cleanup_before(
-        &self,
-        tenant_id: &TenantId,
-        before: DateTime<Utc>,
-    ) -> Result<usize> {
+    pub fn cleanup_before(&self, tenant_id: &TenantId, before: DateTime<Utc>) -> Result<usize> {
         let before_ms = before.timestamp_millis();
         let prefix = format!("observations/{}/", tenant_id.0);
         let results = self.backend.scan("observations", prefix.as_bytes())?;
@@ -281,11 +276,7 @@ impl ObservationStore {
     ///
     /// # Returns
     /// Number of observations deleted
-    pub fn cleanup_older_than(
-        &self,
-        tenant_id: &TenantId,
-        max_age: Duration,
-    ) -> Result<usize> {
+    pub fn cleanup_older_than(&self, tenant_id: &TenantId, max_age: Duration) -> Result<usize> {
         let cutoff = Utc::now() - max_age;
         self.cleanup_before(tenant_id, cutoff)
     }
@@ -397,8 +388,8 @@ mod tests {
     use super::*;
     use crate::SledBackend;
     use lmdistill_core::{
-        RequestId, RequestMetadata, ChatRequest, ChatResponse, ChatMessage, ChatChoice,
-        MessageContent, RoutingStrategy,
+        ChatChoice, ChatMessage, ChatRequest, ChatResponse, MessageContent, RequestId,
+        RequestMetadata, RoutingStrategy,
     };
     use tempfile::TempDir;
 

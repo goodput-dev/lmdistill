@@ -287,7 +287,12 @@ mod tests {
         let unique_clusters: std::collections::HashSet<_> =
             labels.iter().filter(|&&l| l >= 0).copied().collect();
 
-        assert_eq!(unique_clusters.len(), 2, "Expected 2 clusters, got {}", unique_clusters.len());
+        assert_eq!(
+            unique_clusters.len(),
+            2,
+            "Expected 2 clusters, got {}",
+            unique_clusters.len()
+        );
     }
 
     #[test]
@@ -365,7 +370,10 @@ mod tests {
         // Most points should be clustered
         let num_clustered = labels.iter().filter(|&&l| l >= 0).count();
         let cluster_rate = num_clustered as f32 / embeddings.len() as f32;
-        assert!(cluster_rate > 0.5, "At least 50% of points should be clustered");
+        assert!(
+            cluster_rate > 0.5,
+            "At least 50% of points should be clustered"
+        );
     }
 
     #[test]
@@ -395,7 +403,11 @@ mod tests {
         let epsilon = DBSCANCluster::estimate_epsilon(&embeddings, 2);
 
         // With k=2, k-distance should be around 1.0-2.0 (median)
-        assert!(epsilon >= 1.0 && epsilon <= 3.0, "Epsilon should be between 1.0 and 3.0, got {}", epsilon);
+        assert!(
+            epsilon >= 1.0 && epsilon <= 3.0,
+            "Epsilon should be between 1.0 and 3.0, got {}",
+            epsilon
+        );
     }
 
     #[test]
@@ -425,7 +437,11 @@ mod tests {
         let b = vec![3.0, 4.0];
 
         let dist = dbscan.euclidean_distance(&a, &b);
-        assert!((dist - 5.0).abs() < 0.001, "Expected distance 5.0, got {}", dist);
+        assert!(
+            (dist - 5.0).abs() < 0.001,
+            "Expected distance 5.0, got {}",
+            dist
+        );
     }
 
     #[test]

@@ -1,8 +1,8 @@
-use anyhow::{Result, Context};
-use nix::unistd::{fork, ForkResult, getpid};
-use nix::sys::signal::{self, Signal};
-use std::collections::HashMap;
 use crate::config::Config;
+use anyhow::{Context, Result};
+use nix::sys::signal::{self, Signal};
+use nix::unistd::{fork, getpid, ForkResult};
+use std::collections::HashMap;
 
 /// Run in all-in-one mode - fork proxy + worker processes
 pub async fn run_all_in_one_mode(bind: &str, num_workers: usize, config: Config) -> Result<()> {

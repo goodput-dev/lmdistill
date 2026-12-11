@@ -94,10 +94,7 @@ impl From<&str> for Error {
 impl Error {
     /// Check if this is a retryable error
     pub fn is_retryable(&self) -> bool {
-        matches!(
-            self,
-            Error::Timeout(_) | Error::ProviderError(_)
-        )
+        matches!(self, Error::Timeout(_) | Error::ProviderError(_))
     }
 
     /// Check if this is a client error (bad request)

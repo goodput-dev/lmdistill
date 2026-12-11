@@ -257,7 +257,10 @@ impl HoneyHiveAdapter {
         let response = req.send().await?;
 
         if !response.status().is_success() {
-            anyhow::bail!("HoneyHive feedback submission failed: {}", response.status());
+            anyhow::bail!(
+                "HoneyHive feedback submission failed: {}",
+                response.status()
+            );
         }
 
         Ok(())
@@ -323,8 +326,16 @@ impl HoneyHiveAdapter {
                 max_tokens: None,
             }),
             inputs,
-            outputs: if outputs.is_empty() { None } else { Some(outputs) },
-            metrics: if metrics.is_empty() { None } else { Some(metrics) },
+            outputs: if outputs.is_empty() {
+                None
+            } else {
+                Some(outputs)
+            },
+            metrics: if metrics.is_empty() {
+                None
+            } else {
+                Some(metrics)
+            },
             user_properties: None,
         }
     }
@@ -349,8 +360,8 @@ mod tests {
 
     #[test]
     fn test_langfuse_with_credentials() {
-        let adapter = LangfuseAdapter::new()
-            .with_credentials("pk_test".to_string(), "sk_test".to_string());
+        let adapter =
+            LangfuseAdapter::new().with_credentials("pk_test".to_string(), "sk_test".to_string());
 
         assert_eq!(adapter.public_key, Some("pk_test".to_string()));
         assert_eq!(adapter.secret_key, Some("sk_test".to_string()));
@@ -400,8 +411,7 @@ mod tests {
 
     #[test]
     fn test_honeyhive_with_api_key() {
-        let adapter = HoneyHiveAdapter::new()
-            .with_api_key("hh_test_key".to_string());
+        let adapter = HoneyHiveAdapter::new().with_api_key("hh_test_key".to_string());
 
         assert_eq!(adapter.api_key, Some("hh_test_key".to_string()));
     }
@@ -455,8 +465,8 @@ mod tests {
 
     #[test]
     fn test_langfuse_custom_base_url() {
-        let adapter = LangfuseAdapter::new()
-            .with_base_url("https://custom.langfuse.io".to_string());
+        let adapter =
+            LangfuseAdapter::new().with_base_url("https://custom.langfuse.io".to_string());
 
         assert_eq!(adapter.base_url, "https://custom.langfuse.io");
     }

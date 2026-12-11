@@ -1,11 +1,11 @@
-use anyhow::Result;
-use lmdistill_core::{TenantId, Cluster};
-use lmdistill_storage::{MetadataStore, ObservationStore};
-use lmdistill_router::EmbeddingService;
 use crate::dbscan_clustering::HierarchicalDBSCAN;
-use std::sync::Arc;
-use std::collections::HashMap;
+use anyhow::Result;
 use chrono::Utc;
+use lmdistill_core::{Cluster, TenantId};
+use lmdistill_router::EmbeddingService;
+use lmdistill_storage::{MetadataStore, ObservationStore};
+use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Clustering worker for discovering semantic patterns in traffic
 /// Uses Hierarchical DBSCAN (density-based) clustering on fastembed embeddings
@@ -63,10 +63,16 @@ impl ClusteringWorker {
         }
 
         // Step 2: Extract prompts and generate embeddings
-        tracing::info!("Generating embeddings for {} prompts...", observations.len());
-        let prompts: Vec<String> = observations.iter()
+        tracing::info!(
+            "Generating embeddings for {} prompts...",
+            observations.len()
+        );
+        let prompts: Vec<String> = observations
+            .iter()
             .map(|obs| {
-                obs.request.messages.iter()
+                obs.request
+                    .messages
+                    .iter()
                     .map(|m| m.content_text())
                     .collect::<Vec<_>>()
                     .join(" ")
@@ -90,18 +96,20 @@ impl ClusteringWorker {
             return Ok(vec![]);
         }
 
-        tracing::info!("Generated {} embeddings (dim={})", embeddings_vec.len(), embeddings_vec[0].len());
+        tracing::info!(
+            "Generated {} embeddings (dim={})",
+            embeddings_vec.len(),
+            embeddings_vec[0].len()
+        );
 
         // Step 3: Run Hierarchical DBSCAN clustering
-        tracing::info!("Running Hierarchical DBSCAN clustering (min_size={})...",
-            self.min_cluster_size);
+        tracing::info!(
+            "Running Hierarchical DBSCAN clustering (min_size={})...",
+            self.min_cluster_size
+        );
 
-        let clusters = self.perform_hdbscan_clustering(
-            tenant_id,
-            &prompts,
-            &embeddings_vec,
-            &observations,
-        )?;
+        let clusters =
+            self.perform_hdbscan_clustering(tenant_id, &prompts, &embeddings_vec, &observations)?;
 
         tracing::info!("Discovered {} clusters", clusters.len());
 
@@ -138,7 +146,12 @@ impl ClusteringWorker {
 
         // Log clustering statistics
         let num_noise = cluster_assignments.iter().filter(|&&l| l == -1).count();
-        let max_cluster = cluster_assignments.iter().filter(|&&l| l >= 0).max().copied().unwrap_or(-1);
+        let max_cluster = cluster_assignments
+            .iter()
+            .filter(|&&l| l >= 0)
+            .max()
+            .copied()
+            .unwrap_or(-1);
         let num_clusters = if max_cluster >= 0 { max_cluster + 1 } else { 0 };
 
         tracing::info!(
@@ -155,10 +168,12 @@ impl ClusteringWorker {
         for (idx, &cluster_id) in cluster_assignments.iter().enumerate() {
             if cluster_id >= 0 {
                 // Only include actual clusters, not noise
-                cluster_groups.entry(cluster_id)
+                cluster_groups
+                    .entry(cluster_id)
                     .or_default()
                     .push(prompts[idx].clone());
-                cluster_embeddings.entry(cluster_id)
+                cluster_embeddings
+                    .entry(cluster_id)
                     .or_default()
                     .push(embeddings[idx].clone());
             }
@@ -169,8 +184,12 @@ impl ClusteringWorker {
         for (cluster_id, cluster_prompts) in cluster_groups {
             // Skip small clusters
             if cluster_prompts.len() < self.min_cluster_size {
-                tracing::debug!("Skipping cluster {} (size {} < min {})",
-                    cluster_id, cluster_prompts.len(), self.min_cluster_size);
+                tracing::debug!(
+                    "Skipping cluster {} (size {} < min {})",
+                    cluster_id,
+                    cluster_prompts.len(),
+                    self.min_cluster_size
+                );
                 continue;
             }
 
@@ -189,7 +208,8 @@ impl ClusteringWorker {
             };
 
             // Sample prompts for display
-            let sample_prompts: Vec<String> = cluster_prompts.iter()
+            let sample_prompts: Vec<String> = cluster_prompts
+                .iter()
                 .take(5)
                 .map(|p| p.chars().take(100).collect())
                 .collect();
@@ -241,17 +261,18 @@ impl ClusteringWorker {
 
         // Stop words to filter out
         let stop_words: Vec<&str> = vec![
-            "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for",
-            "of", "with", "is", "are", "was", "were", "be", "been", "have", "has",
-            "do", "does", "did", "will", "would", "could", "should", "may", "might",
-            "can", "this", "that", "these", "those", "i", "you", "he", "she", "it",
-            "we", "they", "what", "which", "who", "when", "where", "why", "how",
+            "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of", "with",
+            "is", "are", "was", "were", "be", "been", "have", "has", "do", "does", "did", "will",
+            "would", "could", "should", "may", "might", "can", "this", "that", "these", "those",
+            "i", "you", "he", "she", "it", "we", "they", "what", "which", "who", "when", "where",
+            "why", "how",
         ];
 
         for prompt in prompts.iter().take(100) {
             let words: Vec<&str> = prompt.split_whitespace().collect();
             for word in words {
-                let word_lower = word.to_lowercase()
+                let word_lower = word
+                    .to_lowercase()
                     .trim_matches(|c: char| !c.is_alphanumeric())
                     .to_string();
 
@@ -265,15 +286,17 @@ impl ClusteringWorker {
         let mut freq_vec: Vec<(String, usize)> = word_freq.into_iter().collect();
         freq_vec.sort_by(|a, b| b.1.cmp(&a.1));
 
-        freq_vec.into_iter()
-            .take(5)
-            .map(|(word, _)| word)
-            .collect()
+        freq_vec.into_iter().take(5).map(|(word, _)| word).collect()
     }
 
     /// Simple K-means clustering implementation (fallback alternative to HDBSCAN)
     #[allow(dead_code)]
-    fn simple_kmeans(&self, embeddings: &[Vec<f32>], k: usize, max_iterations: usize) -> Result<Vec<usize>> {
+    fn simple_kmeans(
+        &self,
+        embeddings: &[Vec<f32>],
+        k: usize,
+        max_iterations: usize,
+    ) -> Result<Vec<usize>> {
         let n = embeddings.len();
         if n == 0 {
             return Ok(Vec::new());
@@ -368,7 +391,10 @@ impl ClusteringWorker {
         let mut translation_samples = Vec::new();
 
         for obs in observations.iter().take(1000) {
-            let prompt_text: String = obs.request.messages.iter()
+            let prompt_text: String = obs
+                .request
+                .messages
+                .iter()
                 .map(|m| m.content_text())
                 .collect::<Vec<_>>()
                 .join(" ")
@@ -402,7 +428,11 @@ impl ClusteringWorker {
                 size: sentiment_count,
                 centroid_embedding: None, // Will be computed when HDBSCAN is implemented
                 sample_prompts: sentiment_samples,
-                keywords: vec!["sentiment".to_string(), "positive".to_string(), "negative".to_string()],
+                keywords: vec![
+                    "sentiment".to_string(),
+                    "positive".to_string(),
+                    "negative".to_string(),
+                ],
                 complexity_score: 0.2,
                 recommended_model: "gpt-4o-mini-ft".to_string(),
                 estimated_savings: (sentiment_count as f64) * 0.002 * 30.0, // Rough estimate

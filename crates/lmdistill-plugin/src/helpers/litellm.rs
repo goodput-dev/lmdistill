@@ -81,8 +81,15 @@ impl LiteLLMPricing {
     }
 
     /// Calculate cost for a request
-    pub fn calculate_cost(&self, model: &str, input_tokens: u32, output_tokens: u32) -> Result<f64> {
-        let pricing = self.pricing_data.get(model)
+    pub fn calculate_cost(
+        &self,
+        model: &str,
+        input_tokens: u32,
+        output_tokens: u32,
+    ) -> Result<f64> {
+        let pricing = self
+            .pricing_data
+            .get(model)
             .ok_or_else(|| anyhow::anyhow!("Pricing not found for model: {}", model))?;
 
         let input_cost = (input_tokens as f64) * pricing.input_cost_per_token;
@@ -173,7 +180,9 @@ mod tests {
         let pricing = LiteLLMPricing::new();
 
         // Routing from gpt-4o to gpt-4o-mini
-        let savings = pricing.calculate_savings("gpt-4o", "gpt-4o-mini", 1000, 1000).unwrap();
+        let savings = pricing
+            .calculate_savings("gpt-4o", "gpt-4o-mini", 1000, 1000)
+            .unwrap();
 
         // gpt-4o: (1000 * 5.00/1M) + (1000 * 15.00/1M) = 0.005 + 0.015 = 0.020
         // gpt-4o-mini: (1000 * 0.30/1M) + (1000 * 1.20/1M) = 0.0003 + 0.0012 = 0.0015
@@ -227,6 +236,9 @@ mod tests {
 
         let result = pricing.calculate_cost("unknown-model", 1000, 1000);
         assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("Pricing not found"));
+        assert!(result
+            .unwrap_err()
+            .to_string()
+            .contains("Pricing not found"));
     }
 }

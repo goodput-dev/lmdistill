@@ -1,6 +1,6 @@
-use std::hash::{Hash, Hasher};
-use std::collections::hash_map::DefaultHasher;
 use parking_lot::Mutex;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 
 /// LRU cache for embeddings
 pub struct EmbeddingCache {
@@ -11,7 +11,7 @@ impl EmbeddingCache {
     pub fn new(capacity: usize) -> Self {
         Self {
             cache: Mutex::new(lru::LruCache::new(
-                std::num::NonZeroUsize::new(capacity).unwrap()
+                std::num::NonZeroUsize::new(capacity).unwrap(),
             )),
         }
     }

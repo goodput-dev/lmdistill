@@ -13,13 +13,19 @@ pub struct PluginMetrics {
 impl PluginMetrics {
     pub fn new() -> Self {
         let invocations = CounterVec::new(
-            Opts::new("lmdistill_plugin_invocations_total", "Total plugin invocations"),
+            Opts::new(
+                "lmdistill_plugin_invocations_total",
+                "Total plugin invocations",
+            ),
             &["hook", "script", "tenant"],
         )
         .unwrap();
 
         let failures = CounterVec::new(
-            Opts::new("lmdistill_plugin_failures_total", "Plugin execution failures"),
+            Opts::new(
+                "lmdistill_plugin_failures_total",
+                "Plugin execution failures",
+            ),
             &["hook", "script"],
         )
         .unwrap();
@@ -65,13 +71,9 @@ impl PluginMetrics {
             .observe(duration.as_secs_f64());
 
         if !success {
-            self.failures
-                .with_label_values(&[hook_name, script])
-                .inc();
+            self.failures.with_label_values(&[hook_name, script]).inc();
 
-            self.fallbacks
-                .with_label_values(&[hook_name])
-                .inc();
+            self.fallbacks.with_label_values(&[hook_name]).inc();
         }
     }
 }

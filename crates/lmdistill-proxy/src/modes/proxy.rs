@@ -1,14 +1,14 @@
-use actix_web::{web, App, HttpServer, middleware};
-use anyhow::Result;
-use std::sync::Arc;
-use std::path::PathBuf;
-use lmdistill_storage::{SledBackend, MetadataStore, ObservationStore};
-use lmdistill_router::{SemanticRouter, EmbeddingService};
-use lmdistill_plugin::PluginEngine;
+use super::init::initialize_tenants;
 use crate::app_state::AppState;
 use crate::config::Config;
 use crate::config_watcher::ConfigWatcher;
-use super::init::initialize_tenants;
+use actix_web::{middleware, web, App, HttpServer};
+use anyhow::Result;
+use lmdistill_plugin::PluginEngine;
+use lmdistill_router::{EmbeddingService, SemanticRouter};
+use lmdistill_storage::{MetadataStore, ObservationStore, SledBackend};
+use std::path::PathBuf;
+use std::sync::Arc;
 
 /// Run in proxy mode - HTTP server only
 pub async fn run_proxy_mode(bind: &str, config: Config) -> Result<()> {
@@ -39,8 +39,10 @@ pub async fn run_proxy_mode_with_config_path(
     initialize_tenants(&metadata_store, &config).await?;
 
     // Initialize embedding service
-    tracing::info!("Initializing embedding service (fastembed, cache size: {})...",
-        config.routing.embedding_cache_size);
+    tracing::info!(
+        "Initializing embedding service (fastembed, cache size: {})...",
+        config.routing.embedding_cache_size
+    );
     let embeddings = Arc::new(EmbeddingService::new(config.routing.embedding_cache_size)?);
 
     // Initialize semantic router
@@ -51,8 +53,14 @@ pub async fn run_proxy_mode_with_config_path(
 
     // Add routing patterns from config
     if !config.routing.patterns.is_empty() {
-        tracing::info!("Loading {} routing patterns...", config.routing.patterns.len());
-        let patterns: Vec<_> = config.routing.patterns.iter()
+        tracing::info!(
+            "Loading {} routing patterns...",
+            config.routing.patterns.len()
+        );
+        let patterns: Vec<_> = config
+            .routing
+            .patterns
+            .iter()
             .map(|p| (p.name.clone(), p.pattern.clone(), p.model.clone()))
             .collect();
 
@@ -118,23 +126,56 @@ pub async fn run_proxy_mode_with_config_path(
             .wrap(middleware::Logger::default())
             .wrap(middleware::Compress::default())
             // OpenAI-compatible API endpoints
-            .route("/v1/chat/completions", web::post().to(crate::handlers::chat_completions))
+            .route(
+                "/v1/chat/completions",
+                web::post().to(crate::handlers::chat_completions),
+            )
             .route("/v1/models", web::get().to(crate::handlers::list_models))
             // Health and metrics
             .route("/health", web::get().to(crate::handlers::health))
             .route("/metrics", web::get().to(crate::handlers::metrics))
             // Management API endpoints
-            .route("/api/clusters", web::get().to(crate::management_handlers::list_clusters))
-            .route("/api/clusters/{cluster_id}", web::get().to(crate::management_handlers::get_cluster))
-            .route("/api/clusters/trigger", web::post().to(crate::management_handlers::trigger_clustering))
-            .route("/api/tenants", web::get().to(crate::management_handlers::list_tenants))
-            .route("/api/tenants/{tenant_id}", web::get().to(crate::management_handlers::get_tenant))
-            .route("/api/stats/ab-testing", web::get().to(crate::management_handlers::ab_testing_stats))
+            .route(
+                "/api/clusters",
+                web::get().to(crate::management_handlers::list_clusters),
+            )
+            .route(
+                "/api/clusters/{cluster_id}",
+                web::get().to(crate::management_handlers::get_cluster),
+            )
+            .route(
+                "/api/clusters/trigger",
+                web::post().to(crate::management_handlers::trigger_clustering),
+            )
+            .route(
+                "/api/tenants",
+                web::get().to(crate::management_handlers::list_tenants),
+            )
+            .route(
+                "/api/tenants/{tenant_id}",
+                web::get().to(crate::management_handlers::get_tenant),
+            )
+            .route(
+                "/api/stats/ab-testing",
+                web::get().to(crate::management_handlers::ab_testing_stats),
+            )
             // Plugin management API endpoints
-            .route("/api/plugins", web::get().to(crate::management_handlers::list_plugins))
-            .route("/api/plugins", web::post().to(crate::management_handlers::load_plugin))
-            .route("/api/plugins/{name}/reload", web::post().to(crate::management_handlers::reload_plugin))
-            .route("/api/plugins/{name}", web::delete().to(crate::management_handlers::unload_plugin))
+            .route(
+                "/api/plugins",
+                web::get().to(crate::management_handlers::list_plugins),
+            )
+            .route(
+                "/api/plugins",
+                web::post().to(crate::management_handlers::load_plugin),
+            )
+            .route(
+                "/api/plugins/{name}/reload",
+                web::post().to(crate::management_handlers::reload_plugin),
+            )
+            .route(
+                "/api/plugins/{name}",
+                web::delete().to(crate::management_handlers::unload_plugin),
+            )
     })
     .bind(bind)?
     .run()

@@ -2,9 +2,9 @@ pub mod backend;
 pub mod metadata;
 pub mod observations;
 
-pub use backend::{StorageBackend, SledBackend};
+pub use backend::{SledBackend, StorageBackend};
 pub use metadata::MetadataStore;
-pub use observations::{ObservationStore, PaginatedResult, ObservationStats};
+pub use observations::{ObservationStats, ObservationStore, PaginatedResult};
 
 // Re-export Result for convenience
 pub use lmdistill_core::Result;
