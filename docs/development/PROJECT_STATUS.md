@@ -525,8 +525,8 @@ MIT License - See [LICENSE](LICENSE) for details.
 
 ## Contact
 
-- **Issues:** [GitHub Issues](https://github.com/yourusername/lmdistill-rs/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/yourusername/lmdistill-rs/discussions)
+- **Issues:** [GitHub Issues](https://github.com/goodput-dev/lmdistill/issues)
+- **Discussions:** [GitHub Discussions](https://github.com/goodput-dev/lmdistill/discussions)
 
 ---
 

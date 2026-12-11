@@ -1,6 +1,6 @@
-use anyhow::Result;
 use crate::cli::{ClusterAction, PluginAction};
 use crate::management_handlers::{ClusterListResponse, TriggerClusteringRequest};
+use anyhow::Result;
 use serde_json::Value;
 
 /// Execute cluster management command
@@ -82,7 +82,10 @@ async fn list_clusters(tenant_id: &str, api_url: &str) -> Result<()> {
 /// Show detailed information about a specific cluster
 async fn show_cluster(tenant_id: &str, cluster_id: &str, api_url: &str) -> Result<()> {
     let client = reqwest::Client::new();
-    let url = format!("{}/api/clusters/{}?tenant_id={}", api_url, cluster_id, tenant_id);
+    let url = format!(
+        "{}/api/clusters/{}?tenant_id={}",
+        api_url, cluster_id, tenant_id
+    );
 
     let response = client.get(&url).send().await?;
 
@@ -116,9 +119,15 @@ async fn analyze_clusters(tenant_id: &str, api_url: &str) -> Result<()> {
     let result: Value = response.json().await?;
 
     println!("Clustering Analysis Triggered:");
-    println!("  Status: {}", result["status"].as_str().unwrap_or("unknown"));
+    println!(
+        "  Status: {}",
+        result["status"].as_str().unwrap_or("unknown")
+    );
     println!("  Message: {}", result["message"].as_str().unwrap_or(""));
-    println!("  Tenant ID: {}", result["tenant_id"].as_str().unwrap_or(tenant_id));
+    println!(
+        "  Tenant ID: {}",
+        result["tenant_id"].as_str().unwrap_or(tenant_id)
+    );
 
     Ok(())
 }
@@ -126,7 +135,10 @@ async fn analyze_clusters(tenant_id: &str, api_url: &str) -> Result<()> {
 /// Delete a cluster
 async fn delete_cluster(tenant_id: &str, cluster_id: &str, api_url: &str) -> Result<()> {
     let client = reqwest::Client::new();
-    let url = format!("{}/api/clusters/{}?tenant_id={}", api_url, cluster_id, tenant_id);
+    let url = format!(
+        "{}/api/clusters/{}?tenant_id={}",
+        api_url, cluster_id, tenant_id
+    );
 
     let response = client.delete(&url).send().await?;
 
@@ -134,7 +146,10 @@ async fn delete_cluster(tenant_id: &str, cluster_id: &str, api_url: &str) -> Res
         anyhow::bail!("Failed to delete cluster: {}", response.status());
     }
 
-    println!("Cluster '{}' deleted successfully for tenant '{}'", cluster_id, tenant_id);
+    println!(
+        "Cluster '{}' deleted successfully for tenant '{}'",
+        cluster_id, tenant_id
+    );
 
     Ok(())
 }

@@ -1,6 +1,6 @@
-use lmdistill_storage::{MetadataStore, ObservationStore};
-use lmdistill_router::{SemanticRouter, EmbeddingService};
 use lmdistill_plugin::PluginEngine;
+use lmdistill_router::{EmbeddingService, SemanticRouter};
+use lmdistill_storage::{MetadataStore, ObservationStore};
 use std::sync::Arc;
 
 /// Application state shared across handlers

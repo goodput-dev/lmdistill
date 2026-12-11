@@ -1,13 +1,13 @@
-use lmdistill_worker::{ClusteringWorker, HierarchicalDBSCAN};
 use lmdistill_core::{
-    TenantId, ChatMessage, ChatRequest, ChatResponse, ChatChoice, Usage,
-    ObservationEnvelope, RequestMetadata, RequestId, RoutingStrategy,
-    TenantConfig, OperationalMode, RedactionPolicy, MessageContent,
+    ChatChoice, ChatMessage, ChatRequest, ChatResponse, MessageContent, ObservationEnvelope,
+    OperationalMode, RedactionPolicy, RequestId, RequestMetadata, RoutingStrategy, TenantConfig,
+    TenantId, Usage,
 };
-use lmdistill_storage::{MetadataStore, ObservationStore, SledBackend};
 use lmdistill_router::EmbeddingService;
-use std::sync::Arc;
+use lmdistill_storage::{MetadataStore, ObservationStore, SledBackend};
+use lmdistill_worker::{ClusteringWorker, HierarchicalDBSCAN};
 use std::collections::HashMap;
+use std::sync::Arc;
 use tempfile::TempDir;
 
 /// Integration test for ClusteringWorker with HDBSCAN
@@ -39,14 +39,29 @@ async fn test_clustering_worker_with_hdbscan() {
 
     // Create sample observations with distinct patterns
     let observations = vec![
-        create_test_observation(&tenant_id, "Analyze the sentiment of this review: The product is great!"),
-        create_test_observation(&tenant_id, "What is the sentiment of: I love this item, highly recommend."),
-        create_test_observation(&tenant_id, "Determine sentiment: Amazing quality, very satisfied!"),
-        create_test_observation(&tenant_id, "Sentiment analysis: Terrible product, waste of money."),
+        create_test_observation(
+            &tenant_id,
+            "Analyze the sentiment of this review: The product is great!",
+        ),
+        create_test_observation(
+            &tenant_id,
+            "What is the sentiment of: I love this item, highly recommend.",
+        ),
+        create_test_observation(
+            &tenant_id,
+            "Determine sentiment: Amazing quality, very satisfied!",
+        ),
+        create_test_observation(
+            &tenant_id,
+            "Sentiment analysis: Terrible product, waste of money.",
+        ),
         create_test_observation(&tenant_id, "Translate this to French: Hello, how are you?"),
         create_test_observation(&tenant_id, "Translate to Spanish: Good morning, welcome!"),
         create_test_observation(&tenant_id, "Convert to German: Thank you for your help."),
-        create_test_observation(&tenant_id, "Translate this sentence to Italian: Beautiful day today."),
+        create_test_observation(
+            &tenant_id,
+            "Translate this sentence to Italian: Beautiful day today.",
+        ),
     ];
 
     // Store observations
@@ -82,7 +97,10 @@ async fn test_clustering_worker_with_hdbscan() {
                     assert!(cluster.size >= 1, "Cluster should have at least 1 member");
 
                     // Should have centroid embedding
-                    assert!(cluster.centroid_embedding.is_some(), "Cluster should have centroid");
+                    assert!(
+                        cluster.centroid_embedding.is_some(),
+                        "Cluster should have centroid"
+                    );
 
                     // Should have keywords
                     assert!(!cluster.keywords.is_empty(), "Cluster should have keywords");
@@ -106,8 +124,8 @@ fn test_hdbscan_with_realistic_embeddings() {
     // Cluster 1: High values in first 100 dimensions
     for i in 0..20 {
         let mut emb = vec![0.0; dim];
-        for j in 0..100 {
-            emb[j] = 0.8 + (i as f32) * 0.01 + (j as f32) * 0.001;
+        for (j, v) in emb.iter_mut().enumerate().take(100) {
+            *v = 0.8 + (i as f32) * 0.01 + (j as f32) * 0.001;
         }
         embeddings.push(emb);
     }
@@ -115,8 +133,8 @@ fn test_hdbscan_with_realistic_embeddings() {
     // Cluster 2: High values in middle dimensions (100-200)
     for i in 0..20 {
         let mut emb = vec![0.0; dim];
-        for j in 100..200 {
-            emb[j] = 0.8 + (i as f32) * 0.01 + ((j - 100) as f32) * 0.001;
+        for (j, v) in emb.iter_mut().enumerate().take(200).skip(100) {
+            *v = 0.8 + (i as f32) * 0.01 + ((j - 100) as f32) * 0.001;
         }
         embeddings.push(emb);
     }
@@ -124,8 +142,8 @@ fn test_hdbscan_with_realistic_embeddings() {
     // Cluster 3: High values in last dimensions (284-384)
     for i in 0..20 {
         let mut emb = vec![0.0; dim];
-        for j in 284..384 {
-            emb[j] = 0.8 + (i as f32) * 0.01 + ((j - 284) as f32) * 0.001;
+        for (j, v) in emb.iter_mut().enumerate().take(384).skip(284) {
+            *v = 0.8 + (i as f32) * 0.01 + ((j - 284) as f32) * 0.001;
         }
         embeddings.push(emb);
     }
@@ -151,11 +169,19 @@ fn test_hdbscan_with_realistic_embeddings() {
     println!("  Noise points: {}", num_noise);
 
     // Should find at least 2 clusters
-    assert!(num_clusters >= 2, "Should find at least 2 clusters, found {}", num_clusters);
+    assert!(
+        num_clusters >= 2,
+        "Should find at least 2 clusters, found {}",
+        num_clusters
+    );
 
     // Most points should be clustered
     let cluster_rate = num_clustered as f32 / embeddings.len() as f32;
-    assert!(cluster_rate > 0.6, "At least 60% should be clustered, got {:.1}%", cluster_rate * 100.0);
+    assert!(
+        cluster_rate > 0.6,
+        "At least 60% should be clustered, got {:.1}%",
+        cluster_rate * 100.0
+    );
 }
 
 /// Test HDBSCAN noise detection
@@ -180,11 +206,18 @@ fn test_hdbscan_noise_detection() {
 
     // The outliers should be marked as noise (-1)
     let num_noise = labels.iter().filter(|&&l| l == -1).count();
-    assert!(num_noise >= 2, "Should detect at least 2 noise points, found {}", num_noise);
+    assert!(
+        num_noise >= 2,
+        "Should detect at least 2 noise points, found {}",
+        num_noise
+    );
 
     // The first 30 points should mostly be in a cluster
     let num_clustered_main = labels[..30].iter().filter(|&&l| l >= 0).count();
-    assert!(num_clustered_main >= 25, "Most main points should be clustered");
+    assert!(
+        num_clustered_main >= 25,
+        "Most main points should be clustered"
+    );
 }
 
 /// Test clustering with insufficient data
@@ -214,25 +247,22 @@ async fn test_clustering_with_insufficient_data() {
 
     // Create only a few observations (less than min_cluster_size)
     for i in 0..5 {
-        let obs = create_test_observation(
-            &tenant_id,
-            &format!("Test observation {}", i),
-        );
+        let obs = create_test_observation(&tenant_id, &format!("Test observation {}", i));
         observation_store.record(&tenant_id, &obs).unwrap();
     }
 
-    let worker = ClusteringWorker::new(
-        metadata_store.clone(),
-        observation_store,
-        embedding_service,
-    );
+    let worker =
+        ClusteringWorker::new(metadata_store.clone(), observation_store, embedding_service);
 
     let result = worker.run_clustering(&tenant_id).await;
 
     // Should return empty clusters due to insufficient data
     match result {
         Ok(clusters) => {
-            assert!(clusters.is_empty(), "Should return empty clusters for insufficient data");
+            assert!(
+                clusters.is_empty(),
+                "Should return empty clusters for insufficient data"
+            );
         }
         Err(_) => {
             // Error is also acceptable
@@ -269,7 +299,11 @@ fn test_hdbscan_with_duplicates() {
     assert!(num_clusters >= 1, "Should find at least 1 cluster");
 
     // Most/all points should be clustered since they're duplicates
-    assert_eq!(num_clustered, embeddings.len(), "All duplicate points should be clustered");
+    assert_eq!(
+        num_clustered,
+        embeddings.len(),
+        "All duplicate points should be clustered"
+    );
 }
 
 // Helper function to create test observations

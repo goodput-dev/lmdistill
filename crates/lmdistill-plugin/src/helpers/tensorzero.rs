@@ -73,7 +73,7 @@ impl TensorZeroAdapter {
         let client = reqwest::Client::new();
 
         let mut req = client
-            .post(&format!("{}/inference", self.base_url))
+            .post(format!("{}/inference", self.base_url))
             .json(&request);
 
         if let Some(api_key) = &self.api_key {
@@ -94,7 +94,7 @@ impl TensorZeroAdapter {
         let client = reqwest::Client::new();
 
         let mut req = client
-            .post(&format!("{}/feedback", self.base_url))
+            .post(format!("{}/feedback", self.base_url))
             .json(&feedback);
 
         if let Some(api_key) = &self.api_key {
@@ -156,16 +156,15 @@ mod tests {
 
     #[test]
     fn test_with_api_key() {
-        let adapter = TensorZeroAdapter::new()
-            .with_api_key("test-key".to_string());
+        let adapter = TensorZeroAdapter::new().with_api_key("test-key".to_string());
 
         assert_eq!(adapter.api_key, Some("test-key".to_string()));
     }
 
     #[test]
     fn test_with_base_url() {
-        let adapter = TensorZeroAdapter::new()
-            .with_base_url("https://custom.tensorzero.com".to_string());
+        let adapter =
+            TensorZeroAdapter::new().with_base_url("https://custom.tensorzero.com".to_string());
 
         assert_eq!(adapter.base_url, "https://custom.tensorzero.com");
     }
@@ -193,12 +192,10 @@ mod tests {
             inference_id: "inf-123".to_string(),
             episode_id: "ep-123".to_string(),
             variant_name: "variant-1".to_string(),
-            content: vec![
-                ContentBlock {
-                    block_type: "text".to_string(),
-                    text: Some("Hello world".to_string()),
-                },
-            ],
+            content: vec![ContentBlock {
+                block_type: "text".to_string(),
+                text: Some("Hello world".to_string()),
+            }],
             usage: Usage {
                 input_tokens: 10,
                 output_tokens: 5,

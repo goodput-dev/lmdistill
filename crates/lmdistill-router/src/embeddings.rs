@@ -1,10 +1,10 @@
-use lmdistill_core::{TenantId, Error, Result};
-use fastembed::TextEmbedding;
-use std::sync::Arc;
-use parking_lot::RwLock;
-use dashmap::DashMap;
 use crate::cache::EmbeddingCache;
+use dashmap::DashMap;
+use fastembed::TextEmbedding;
+use lmdistill_core::{Error, Result, TenantId};
+use parking_lot::RwLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 /// Maximum number of characters to process (approximately 512 tokens for MiniLM)
 /// MiniLM uses ~4 chars per token on average
@@ -44,18 +44,13 @@ impl EmbeddingService {
         }
 
         // Find a safe byte position for truncation
-        let mut char_count = 0;
         let mut last_whitespace_idx = 0;
         let mut byte_idx = 0;
 
-        for (idx, c) in text.char_indices() {
-            if char_count >= MAX_INPUT_CHARS {
-                break;
-            }
+        for (idx, c) in text.char_indices().take(MAX_INPUT_CHARS) {
             if c.is_whitespace() {
                 last_whitespace_idx = idx;
             }
-            char_count += 1;
             byte_idx = idx + c.len_utf8();
         }
 
@@ -73,7 +68,8 @@ impl EmbeddingService {
         let truncated = Self::truncate_text(text);
 
         // Check cache first
-        let cache = self.caches
+        let cache = self
+            .caches
             .entry(tenant_id.clone())
             .or_insert_with(|| EmbeddingCache::new(self.cache_size));
 
@@ -107,11 +103,9 @@ impl EmbeddingService {
         let text = text.to_string();
         let service = self.clone_for_spawn();
 
-        tokio::task::spawn_blocking(move || {
-            service.embed(&tenant_id, &text)
-        })
-        .await
-        .map_err(|e| Error::Internal(format!("Spawn blocking failed: {}", e)))?
+        tokio::task::spawn_blocking(move || service.embed(&tenant_id, &text))
+            .await
+            .map_err(|e| Error::Internal(format!("Spawn blocking failed: {}", e)))?
     }
 
     /// Create a clone suitable for spawning (shares the model and caches)
@@ -126,9 +120,7 @@ impl EmbeddingService {
     /// Embed a batch of texts for a tenant
     pub fn embed_batch(&self, tenant_id: &TenantId, texts: Vec<String>) -> Result<Vec<Vec<f32>>> {
         // Truncate all texts
-        let truncated_texts: Vec<String> = texts.iter()
-            .map(|t| Self::truncate_text(t))
-            .collect();
+        let truncated_texts: Vec<String> = texts.iter().map(|t| Self::truncate_text(t)).collect();
 
         let model = self.model.read();
         let embeddings = model
@@ -136,7 +128,8 @@ impl EmbeddingService {
             .map_err(|e| Error::RoutingError(format!("Failed to generate embeddings: {}", e)))?;
 
         // Cache all results
-        let cache = self.caches
+        let cache = self
+            .caches
             .entry(tenant_id.clone())
             .or_insert_with(|| EmbeddingCache::new(self.cache_size));
 
@@ -193,7 +186,8 @@ impl EmbeddingServiceHandle {
         let truncated = EmbeddingService::truncate_text(text);
 
         // Check cache first
-        let cache = self.caches
+        let cache = self
+            .caches
             .entry(tenant_id.clone())
             .or_insert_with(|| EmbeddingCache::new(self.cache_size));
 

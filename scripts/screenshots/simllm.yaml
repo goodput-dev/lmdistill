@@ -1,0 +1,35 @@
+# simllm upstream for the README captures: one OpenAI-style profile, fast and error-free,
+# so the proxy and the traffic simulator run offline with no API keys.
+server:
+  listen: 127.0.0.1:39080
+  seed: 7
+
+storage:
+  path: simllm-data
+
+profiles:
+  - name: gpt-4
+    protocol: openai
+    model_family: chat
+    latency:
+      ttft_ms: { dist: lognormal, p50: 40, p95: 90 }
+      itl_ms: { dist: normal_pos, mean: 2, jitter_pct: 20 }
+    tokens:
+      input_overhead_tokens: 12
+      output_len_tokens: { dist: negbin, mean: 40, dispersion: 0.4 }
+    pricing:
+      input_per_1k: 0.03
+      output_per_1k: 0.06
+
+observability:
+  otel:
+    enabled: false
+    endpoint: http://127.0.0.1:39318
+  prometheus:
+    enabled: false
+    listen: 127.0.0.1:39090
+
+bots:
+  - name: default
+    weight: 1.0
+    prompt_set: helpdesk

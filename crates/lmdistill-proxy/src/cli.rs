@@ -15,7 +15,12 @@ pub struct Cli {
     pub log_level: String,
 
     /// API URL for management commands
-    #[arg(short, long, default_value = "http://127.0.0.1:8000", env = "LMDISTILL_API_URL")]
+    #[arg(
+        short,
+        long,
+        default_value = "http://127.0.0.1:8000",
+        env = "LMDISTILL_API_URL"
+    )]
     pub api_url: String,
 
     #[command(subcommand)]

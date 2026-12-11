@@ -1,11 +1,11 @@
-use crate::hooks::{HookType, HookResult};
+use crate::hooks::{HookResult, HookType};
 use crate::metrics::PluginMetrics;
 use lmdistill_core::{Error, Result};
-use rhai::{Engine, AST, Scope, Dynamic};
+use parking_lot::RwLock;
+use rhai::{Dynamic, Engine, Scope, AST};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-use parking_lot::RwLock;
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
@@ -67,7 +67,8 @@ impl PluginEngine {
         let script = std::fs::read_to_string(&path)
             .map_err(|e| Error::PluginError(format!("Failed to read script: {}", e)))?;
 
-        let ast = self.engine
+        let ast = self
+            .engine
             .compile(&script)
             .map_err(|e| Error::PluginError(format!("Failed to compile script: {}", e)))?;
 
@@ -80,9 +81,10 @@ impl PluginEngine {
 
     /// Register a hook handler
     pub fn register_hook(&self, hook_type: HookType, script_name: String) {
-        self.hooks.write()
+        self.hooks
+            .write()
             .entry(hook_type)
-            .or_insert_with(Vec::new)
+            .or_default()
             .push(script_name);
     }
 
@@ -95,12 +97,10 @@ impl PluginEngine {
         let start = Instant::now();
 
         // Get hooks for this type
-        let hooks = self.hooks.read();
-        let script_names = match hooks.get(&hook_type) {
-            Some(names) if !names.is_empty() => names.clone(),
-            _ => return HookResult::NoHook,
+        let script_names = match self.hook_scripts(hook_type) {
+            Some(names) => names,
+            None => return HookResult::NoHook,
         };
-        drop(hooks);
 
         // Execute first matching hook (for now, could support chaining)
         for script_name in &script_names {
@@ -108,7 +108,8 @@ impl PluginEngine {
 
             // Record metrics
             let duration = start.elapsed();
-            self.metrics.record_execution(hook_type, script_name, duration, result.is_success());
+            self.metrics
+                .record_execution(hook_type, script_name, duration, result.is_success());
 
             if result.is_success() {
                 return result;
@@ -116,6 +117,16 @@ impl PluginEngine {
         }
 
         HookResult::NoHook
+    }
+
+    /// Script names registered for a hook, if any. Kept out of async code so the
+    /// lock guard is never held across an await point.
+    fn hook_scripts(&self, hook_type: HookType) -> Option<Vec<String>> {
+        self.hooks
+            .read()
+            .get(&hook_type)
+            .filter(|names| !names.is_empty())
+            .cloned()
     }
 
     /// Execute a hook with timeout (async version)
@@ -128,12 +139,10 @@ impl PluginEngine {
         let timeout_duration = Duration::from_millis(hook_type.timeout_ms());
 
         // Clone necessary data for the spawned task
-        let hooks = self.hooks.read();
-        let script_names = match hooks.get(&hook_type) {
-            Some(names) if !names.is_empty() => names.clone(),
-            _ => return HookResult::NoHook,
+        let script_names = match self.hook_scripts(hook_type) {
+            Some(names) => names,
+            None => return HookResult::NoHook,
         };
-        drop(hooks);
 
         let scripts = Arc::clone(&self.scripts);
         let engine_config = self.create_engine_config();
@@ -161,7 +170,8 @@ impl PluginEngine {
             }
 
             HookResult::NoHook
-        }).await;
+        })
+        .await;
 
         match result {
             Ok(hook_result) => hook_result,
@@ -252,7 +262,10 @@ impl PluginEngine {
         let _timeout = Duration::from_millis(hook_type.timeout_ms());
 
         // Execute with timeout (simplified - would use tokio timeout in production)
-        match self.engine.call_fn::<Dynamic>(&mut scope, &ast, hook_fn, ()) {
+        match self
+            .engine
+            .call_fn::<Dynamic>(&mut scope, &ast, hook_fn, ())
+        {
             Ok(result) => HookResult::Success(result),
             Err(e) => HookResult::Error(format!("Hook execution failed: {}", e)),
         }
@@ -368,7 +381,8 @@ impl PluginEngine {
     /// Register a plugin from script content (combined load + hook registration)
     pub fn register_plugin(&self, name: &str, hook_type: HookType, script: &str) -> Result<()> {
         // Compile the script
-        let ast = self.engine
+        let ast = self
+            .engine
             .compile(script)
             .map_err(|e| Error::PluginError(format!("Failed to compile script: {}", e)))?;
 
@@ -406,7 +420,7 @@ impl PluginEngine {
 
         // Remove from all hook registrations
         let mut hooks = self.hooks.write();
-        for (_hook_type, script_names) in hooks.iter_mut() {
+        for script_names in hooks.values_mut() {
             script_names.retain(|s| s != name);
         }
         drop(hooks);
@@ -445,9 +459,7 @@ fn json_to_dynamic(value: &serde_json::Value) -> Dynamic {
             let rhai_arr: rhai::Array = arr.iter().map(json_to_dynamic).collect();
             Dynamic::from(rhai_arr)
         }
-        serde_json::Value::Object(obj) => {
-            Dynamic::from(json_object_to_map(obj))
-        }
+        serde_json::Value::Object(obj) => Dynamic::from(json_object_to_map(obj)),
     }
 }
 
@@ -473,10 +485,7 @@ fn dynamic_to_json(value: &Dynamic) -> Option<serde_json::Value> {
     } else if let Some(s) = value.clone().try_cast::<String>() {
         Some(serde_json::Value::String(s))
     } else if let Some(arr) = value.clone().try_cast::<rhai::Array>() {
-        let json_arr: Vec<serde_json::Value> = arr
-            .iter()
-            .filter_map(dynamic_to_json)
-            .collect();
+        let json_arr: Vec<serde_json::Value> = arr.iter().filter_map(dynamic_to_json).collect();
         Some(serde_json::Value::Array(json_arr))
     } else if let Some(map) = value.clone().try_cast::<rhai::Map>() {
         let mut json_obj = serde_json::Map::new();

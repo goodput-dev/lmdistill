@@ -1,6 +1,8 @@
-use anyhow::{Result, Context};
-use lmdistill_core::{RequestId, JudgeVerdict, VerdictOutcome, ChatRequest, ChatMessage, ChatResponse, MessageContent};
+use anyhow::{Context, Result};
 use chrono::Utc;
+use lmdistill_core::{
+    ChatMessage, ChatRequest, ChatResponse, JudgeVerdict, MessageContent, RequestId, VerdictOutcome,
+};
 use serde::{Deserialize, Serialize};
 use std::env;
 
@@ -27,7 +29,9 @@ impl JudgeWorker {
         let api_key = env::var("OPENAI_API_KEY").ok();
 
         if api_key.is_none() {
-            tracing::warn!("OPENAI_API_KEY not set, LLM-as-Judge will use fallback similarity method");
+            tracing::warn!(
+                "OPENAI_API_KEY not set, LLM-as-Judge will use fallback similarity method"
+            );
         }
 
         Self {
@@ -62,7 +66,10 @@ impl JudgeWorker {
         // Try LLM-based evaluation if API key is available
         let (correctness_score, completeness_score, format_score, reasoning) =
             if self.api_key.is_some() {
-                match self.llm_evaluate(teacher_output, student_output, prompt).await {
+                match self
+                    .llm_evaluate(teacher_output, student_output, prompt)
+                    .await
+                {
                     Ok(result) => {
                         tracing::debug!("LLM evaluation successful for {}", request_id.0);
                         (
@@ -73,13 +80,19 @@ impl JudgeWorker {
                         )
                     }
                     Err(e) => {
-                        tracing::warn!("LLM evaluation failed for {}, falling back to similarity: {}",
-                            request_id.0, e);
+                        tracing::warn!(
+                            "LLM evaluation failed for {}, falling back to similarity: {}",
+                            request_id.0,
+                            e
+                        );
                         self.fallback_evaluate(teacher_output, student_output)
                     }
                 }
             } else {
-                tracing::debug!("Using fallback evaluation for {} (no API key)", request_id.0);
+                tracing::debug!(
+                    "Using fallback evaluation for {} (no API key)",
+                    request_id.0
+                );
                 self.fallback_evaluate(teacher_output, student_output)
             };
 
@@ -157,11 +170,15 @@ impl JudgeWorker {
         };
 
         // Make API call
-        let response = self.call_openai_api(request).await
+        let response = self
+            .call_openai_api(request)
+            .await
             .context("Failed to call OpenAI API")?;
 
         // Parse response
-        let content = response.choices.first()
+        let content = response
+            .choices
+            .first()
             .map(|c| c.message.content_text())
             .ok_or_else(|| anyhow::anyhow!("No response content from LLM"))?;
 
@@ -170,7 +187,12 @@ impl JudgeWorker {
     }
 
     /// Build the judge evaluation prompt
-    fn build_judge_prompt(&self, teacher_output: &str, student_output: &str, prompt: &str) -> String {
+    fn build_judge_prompt(
+        &self,
+        teacher_output: &str,
+        student_output: &str,
+        prompt: &str,
+    ) -> String {
         format!(
             r#"Evaluate the quality of Response B (student model) compared to Response A (teacher model) for the given prompt.
 
@@ -211,21 +233,21 @@ Respond with ONLY this JSON format (no markdown, no explanation):
                 .and_then(|s| s.split("```").next())
                 .unwrap_or(content)
         } else if content.contains("```") {
-            content
-                .split("```")
-                .nth(1)
-                .unwrap_or(content)
+            content.split("```").nth(1).unwrap_or(content)
         } else {
             content
         };
 
-        let result: JudgmentResult = serde_json::from_str(json_str.trim())
-            .context("Failed to parse judgment JSON")?;
+        let result: JudgmentResult =
+            serde_json::from_str(json_str.trim()).context("Failed to parse judgment JSON")?;
 
         // Validate scores are in range
-        if result.correctness_score < 0.0 || result.correctness_score > 1.0
-            || result.completeness_score < 0.0 || result.completeness_score > 1.0
-            || result.format_score < 0.0 || result.format_score > 1.0
+        if result.correctness_score < 0.0
+            || result.correctness_score > 1.0
+            || result.completeness_score < 0.0
+            || result.completeness_score > 1.0
+            || result.format_score < 0.0
+            || result.format_score > 1.0
         {
             return Err(anyhow::anyhow!("Scores out of valid range [0.0, 1.0]"));
         }
@@ -235,12 +257,15 @@ Respond with ONLY this JSON format (no markdown, no explanation):
 
     /// Call OpenAI API
     async fn call_openai_api(&self, request: ChatRequest) -> Result<ChatResponse> {
-        let api_key = self.api_key.as_ref()
+        let api_key = self
+            .api_key
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("API key not configured"))?;
 
         let url = format!("{}/chat/completions", self.base_url);
 
-        let response = self.client
+        let response = self
+            .client
             .post(&url)
             .header("Authorization", format!("Bearer {}", api_key))
             .header("Content-Type", "application/json")
@@ -259,7 +284,9 @@ Respond with ONLY this JSON format (no markdown, no explanation):
             ));
         }
 
-        let chat_response: ChatResponse = response.json().await
+        let chat_response: ChatResponse = response
+            .json()
+            .await
             .context("Failed to parse API response")?;
 
         Ok(chat_response)
@@ -287,7 +314,12 @@ Respond with ONLY this JSON format (no markdown, no explanation):
             student_output.len() as f32 / teacher_output.len().max(1) as f32
         );
 
-        (correctness_score, completeness_score, format_score, reasoning)
+        (
+            correctness_score,
+            completeness_score,
+            format_score,
+            reasoning,
+        )
     }
 
     /// Compute similarity between two texts using multiple metrics
@@ -320,7 +352,11 @@ Respond with ONLY this JSON format (no markdown, no explanation):
 
         let intersection = words1.intersection(&words2).count() as f32;
         let union = words1.union(&words2).count() as f32;
-        let word_overlap = if union > 0.0 { intersection / union } else { 0.0 };
+        let word_overlap = if union > 0.0 {
+            intersection / union
+        } else {
+            0.0
+        };
 
         // 3. Bigram overlap (weight: 0.3)
         fn get_bigrams(text: &str) -> std::collections::HashSet<String> {
@@ -328,7 +364,8 @@ Respond with ONLY this JSON format (no markdown, no explanation):
             if chars.len() < 2 {
                 return std::collections::HashSet::new();
             }
-            chars.windows(2)
+            chars
+                .windows(2)
                 .map(|w| w.iter().collect::<String>())
                 .collect()
         }
@@ -337,21 +374,28 @@ Respond with ONLY this JSON format (no markdown, no explanation):
         let bigrams2 = get_bigrams(text2);
         let bigram_intersection = bigrams1.intersection(&bigrams2).count() as f32;
         let bigram_union = bigrams1.union(&bigrams2).count() as f32;
-        let bigram_overlap = if bigram_union > 0.0 { bigram_intersection / bigram_union } else { 0.0 };
+        let bigram_overlap = if bigram_union > 0.0 {
+            bigram_intersection / bigram_union
+        } else {
+            0.0
+        };
 
         // 4. Exact prefix/suffix match bonus (weight: 0.1)
-        let prefix_len = text1.chars()
+        let prefix_len = text1
+            .chars()
             .zip(text2.chars())
             .take_while(|(a, b)| a == b)
             .count();
         let min_len = text1.len().min(text2.len());
-        let prefix_match = if min_len > 0 { prefix_len as f32 / min_len as f32 } else { 0.0 };
+        let prefix_match = if min_len > 0 {
+            prefix_len as f32 / min_len as f32
+        } else {
+            0.0
+        };
 
         // Weighted combination
-        let similarity = 0.2 * length_ratio
-            + 0.4 * word_overlap
-            + 0.3 * bigram_overlap
-            + 0.1 * prefix_match;
+        let similarity =
+            0.2 * length_ratio + 0.4 * word_overlap + 0.3 * bigram_overlap + 0.1 * prefix_match;
 
         similarity.clamp(0.0, 1.0)
     }
@@ -362,12 +406,15 @@ Respond with ONLY this JSON format (no markdown, no explanation):
 
         let mut verdicts = Vec::new();
         for job in jobs {
-            match self.evaluate(
-                &job.request_id,
-                &job.teacher_output,
-                &job.student_output,
-                &job.prompt,
-            ).await {
+            match self
+                .evaluate(
+                    &job.request_id,
+                    &job.teacher_output,
+                    &job.student_output,
+                    &job.prompt,
+                )
+                .await
+            {
                 Ok(verdict) => verdicts.push(verdict),
                 Err(e) => {
                     tracing::error!("Failed to judge request {}: {}", job.request_id.0, e);
@@ -398,12 +445,15 @@ mod tests {
         let judge = JudgeWorker::new("gpt-4o-mini".to_string());
         let request_id = RequestId::new();
 
-        let verdict = judge.evaluate(
-            &request_id,
-            "This is a positive sentiment.",
-            "This is a positive sentiment.",
-            "Classify sentiment"
-        ).await.unwrap();
+        let verdict = judge
+            .evaluate(
+                &request_id,
+                "This is a positive sentiment.",
+                "This is a positive sentiment.",
+                "Classify sentiment",
+            )
+            .await
+            .unwrap();
 
         assert_eq!(verdict.verdict, VerdictOutcome::Pass);
         assert!(verdict.overall_score >= 0.8);
@@ -414,12 +464,15 @@ mod tests {
         let judge = JudgeWorker::new("gpt-4o-mini".to_string());
         let request_id = RequestId::new();
 
-        let verdict = judge.evaluate(
-            &request_id,
-            "This is a very long detailed response with lots of information.",
-            "Short.",
-            "Explain something"
-        ).await.unwrap();
+        let verdict = judge
+            .evaluate(
+                &request_id,
+                "This is a very long detailed response with lots of information.",
+                "Short.",
+                "Explain something",
+            )
+            .await
+            .unwrap();
 
         // Might fail due to length difference
         assert!(verdict.overall_score < 1.0);

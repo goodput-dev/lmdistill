@@ -1,9 +1,9 @@
-use actix_web::{web, HttpResponse, Error as ActixError};
-use lmdistill_core::TenantId;
 use crate::app_state::AppState;
+use actix_web::{web, Error as ActixError, HttpResponse};
+use lmdistill_core::TenantId;
+use lmdistill_worker::ClusteringWorker;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use lmdistill_worker::ClusteringWorker;
 
 /// Response for cluster list
 #[derive(Debug, Serialize, Deserialize)]
@@ -88,7 +88,7 @@ pub async fn list_clusters(
     let clusters = state
         .metadata_store
         .list_clusters(&tenant_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+        .map_err(actix_web::error::ErrorInternalServerError)?;
 
     let cluster_infos: Vec<ClusterInfo> = clusters
         .iter()
@@ -125,7 +125,7 @@ pub async fn get_cluster(
     let cluster = state
         .metadata_store
         .get_cluster(&tenant_id, cluster_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .map_err(actix_web::error::ErrorInternalServerError)?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Cluster not found"))?;
 
     Ok(HttpResponse::Ok().json(cluster))
@@ -143,7 +143,7 @@ pub async fn trigger_clustering(
     state
         .metadata_store
         .get_tenant(&tenant_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .map_err(actix_web::error::ErrorInternalServerError)?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
 
     // Spawn clustering job in background
@@ -156,11 +156,7 @@ pub async fn trigger_clustering(
     tokio::spawn(async move {
         tracing::info!("Starting clustering job for tenant: {}", tenant_id_clone.0);
 
-        let worker = ClusteringWorker::new(
-            metadata_store.clone(),
-            observation_store,
-            embeddings,
-        );
+        let worker = ClusteringWorker::new(metadata_store.clone(), observation_store, embeddings);
 
         match worker.process_job(tenant_id_clone.clone()).await {
             Ok(()) => {
@@ -196,13 +192,11 @@ pub async fn trigger_clustering(
 
 /// GET /api/tenants
 /// List all tenants
-pub async fn list_tenants(
-    state: web::Data<Arc<AppState>>,
-) -> Result<HttpResponse, ActixError> {
+pub async fn list_tenants(state: web::Data<Arc<AppState>>) -> Result<HttpResponse, ActixError> {
     let tenants = state
         .metadata_store
         .list_tenants()
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+        .map_err(actix_web::error::ErrorInternalServerError)?;
 
     let tenant_infos: Vec<TenantInfo> = tenants
         .iter()
@@ -233,7 +227,7 @@ pub async fn get_tenant(
     let tenant = state
         .metadata_store
         .get_tenant(&tenant_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .map_err(actix_web::error::ErrorInternalServerError)?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
 
     // Redact sensitive information (API keys)
@@ -264,14 +258,14 @@ pub async fn ab_testing_stats(
     state
         .metadata_store
         .get_tenant(&tenant_id)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?
+        .map_err(actix_web::error::ErrorInternalServerError)?
         .ok_or_else(|| actix_web::error::ErrorNotFound("Tenant not found"))?;
 
     // Get recent observations to compute stats
     let observations = state
         .observation_store
         .get_recent(&tenant_id, 1000)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(e))?;
+        .map_err(actix_web::error::ErrorInternalServerError)?;
 
     // Compute routing breakdown
     let mut pattern_count = 0;
@@ -363,9 +357,7 @@ pub struct PluginInfo {
 
 /// GET /api/plugins
 /// List all loaded plugins
-pub async fn list_plugins(
-    state: web::Data<Arc<AppState>>,
-) -> Result<HttpResponse, ActixError> {
+pub async fn list_plugins(state: web::Data<Arc<AppState>>) -> Result<HttpResponse, ActixError> {
     // Get plugin list from the engine
     let plugins = state.plugin_engine.list_plugins();
 
@@ -409,14 +401,17 @@ pub async fn load_plugin(
     };
 
     // Read the plugin script
-    let script = std::fs::read_to_string(&body.path)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(format!("Failed to read plugin: {}", e)))?;
+    let script = std::fs::read_to_string(&body.path).map_err(|e| {
+        actix_web::error::ErrorInternalServerError(format!("Failed to read plugin: {}", e))
+    })?;
 
     // Register the plugin
     state
         .plugin_engine
         .register_plugin(&body.name, hook_type, &script)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(format!("Failed to register plugin: {}", e)))?;
+        .map_err(|e| {
+            actix_web::error::ErrorInternalServerError(format!("Failed to register plugin: {}", e))
+        })?;
 
     tracing::info!("Plugin '{}' loaded from {}", body.name, body.path);
 
@@ -438,7 +433,9 @@ pub async fn reload_plugin(
     state
         .plugin_engine
         .reload_by_name(plugin_name)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(format!("Failed to reload plugin: {}", e)))?;
+        .map_err(|e| {
+            actix_web::error::ErrorInternalServerError(format!("Failed to reload plugin: {}", e))
+        })?;
 
     tracing::info!("Plugin '{}' reloaded successfully", plugin_name);
 
@@ -460,7 +457,12 @@ pub async fn unload_plugin(
     state
         .plugin_engine
         .unregister_plugin(plugin_name)
-        .map_err(|e| actix_web::error::ErrorInternalServerError(format!("Failed to unregister plugin: {}", e)))?;
+        .map_err(|e| {
+            actix_web::error::ErrorInternalServerError(format!(
+                "Failed to unregister plugin: {}",
+                e
+            ))
+        })?;
 
     tracing::info!("Plugin '{}' unloaded", plugin_name);
 

@@ -1,11 +1,17 @@
-use anyhow::Result;
-use std::sync::Arc;
-use lmdistill_storage::MetadataStore;
 use crate::config::Config;
+use anyhow::Result;
+use lmdistill_storage::MetadataStore;
+use std::sync::Arc;
 
 /// Initialize tenants from configuration
-pub async fn initialize_tenants(metadata_store: &Arc<MetadataStore>, config: &Config) -> Result<()> {
-    tracing::info!("Initializing {} tenants from config...", config.tenants.len());
+pub async fn initialize_tenants(
+    metadata_store: &Arc<MetadataStore>,
+    config: &Config,
+) -> Result<()> {
+    tracing::info!(
+        "Initializing {} tenants from config...",
+        config.tenants.len()
+    );
 
     for (tenant_id, tenant_config) in &config.tenants {
         // Check if tenant already exists
@@ -42,7 +48,7 @@ pub async fn initialize_tenants(metadata_store: &Arc<MetadataStore>, config: &Co
 
 /// Create a default tenant configuration
 fn create_default_tenant() -> lmdistill_core::TenantConfig {
-    use lmdistill_core::{TenantConfig, TenantId, OperationalMode, RedactionPolicy};
+    use lmdistill_core::{OperationalMode, RedactionPolicy, TenantConfig, TenantId};
     use std::collections::HashMap;
 
     TenantConfig {

@@ -1,8 +1,8 @@
 use anyhow::{Context, Result};
+use lmdistill_core::{OperationalMode, ProviderType, RedactionPolicy, TenantId};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use lmdistill_core::{TenantId, OperationalMode, RedactionPolicy, ProviderType};
 
 /// Main application configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,7 +92,7 @@ pub struct RoutingPattern {
     pub model: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PluginConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -102,16 +102,6 @@ pub struct PluginConfig {
 
     #[serde(default)]
     pub hooks: HashMap<String, Vec<String>>,
-}
-
-impl Default for PluginConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            paths: vec![],
-            hooks: HashMap::new(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -171,14 +161,16 @@ pub struct ProviderCredentialsFile {
 impl Config {
     /// Load configuration from YAML file
     pub fn from_file<P: AsRef<Path>>(path: P) -> Result<Self> {
-        let content = std::fs::read_to_string(path.as_ref())
-            .context(format!("Failed to read config file: {}", path.as_ref().display()))?;
+        let content = std::fs::read_to_string(path.as_ref()).context(format!(
+            "Failed to read config file: {}",
+            path.as_ref().display()
+        ))?;
 
         // Expand environment variables
         let expanded = Self::expand_env_vars(&content);
 
-        let config: Config = serde_yaml::from_str(&expanded)
-            .context("Failed to parse config file")?;
+        let config: Config =
+            serde_yaml::from_str(&expanded).context("Failed to parse config file")?;
 
         Ok(config)
     }
@@ -190,15 +182,23 @@ impl Config {
         re.replace_all(content, |caps: &regex::Captures| {
             let var_name = &caps[1];
             std::env::var(var_name).unwrap_or_else(|_| {
-                tracing::warn!("Environment variable {} not found, using empty string", var_name);
+                tracing::warn!(
+                    "Environment variable {} not found, using empty string",
+                    var_name
+                );
                 String::new()
             })
-        }).to_string()
+        })
+        .to_string()
     }
 
     /// Convert file config to runtime TenantConfig
-    pub fn to_tenant_config(&self, tenant_id: &str, file_config: &TenantConfigFile) -> lmdistill_core::TenantConfig {
-        use lmdistill_core::{TenantConfig, ProviderCredentials};
+    pub fn to_tenant_config(
+        &self,
+        tenant_id: &str,
+        file_config: &TenantConfigFile,
+    ) -> lmdistill_core::TenantConfig {
+        use lmdistill_core::{ProviderCredentials, TenantConfig};
 
         let mode = match file_config.mode.as_str() {
             "observation" => OperationalMode::Observation,
@@ -206,7 +206,10 @@ impl Config {
             "ab_testing" => OperationalMode::ABTesting,
             "production" => OperationalMode::Production,
             _ => {
-                tracing::warn!("Unknown mode '{}', defaulting to observation", file_config.mode);
+                tracing::warn!(
+                    "Unknown mode '{}', defaulting to observation",
+                    file_config.mode
+                );
                 OperationalMode::Observation
             }
         };
@@ -217,16 +220,22 @@ impl Config {
             "embeddings_only" => RedactionPolicy::EmbeddingsOnly,
             "hashed" => RedactionPolicy::Hashed,
             _ => {
-                tracing::warn!("Unknown redaction policy '{}', defaulting to redacted", file_config.redaction_policy);
+                tracing::warn!(
+                    "Unknown redaction policy '{}', defaulting to redacted",
+                    file_config.redaction_policy
+                );
                 RedactionPolicy::Redacted
             }
         };
 
-        let provider_credentials = file_config.provider_credentials
+        let provider_credentials = file_config
+            .provider_credentials
             .iter()
             .map(|(name, creds)| {
                 // Parse provider type from string
-                let provider_type = creds.provider_type.as_ref()
+                let provider_type = creds
+                    .provider_type
+                    .as_ref()
                     .map(|s| match s.to_lowercase().as_str() {
                         "openai" => ProviderType::OpenAI,
                         "anthropic" => ProviderType::Anthropic,
@@ -249,7 +258,7 @@ impl Config {
                         region: creds.region.clone(),
                         project_id: creds.project_id.clone(),
                         location: creds.location.clone(),
-                    }
+                    },
                 )
             })
             .collect();

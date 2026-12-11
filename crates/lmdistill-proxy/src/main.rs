@@ -1,16 +1,16 @@
-mod providers;
-mod handlers;
-mod management_handlers;
-mod metrics;
 mod app_state;
 mod cli;
 mod cli_handlers;
-mod modes;
 mod config;
 mod config_watcher;
+mod handlers;
+mod management_handlers;
+mod metrics;
+mod modes;
+mod providers;
 
-use clap::Parser;
 use anyhow::Result;
+use clap::Parser;
 use cli::{Cli, Commands};
 
 #[actix_web::main]
@@ -22,7 +22,7 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(&cli.log_level))
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(&cli.log_level)),
         )
         .init();
 

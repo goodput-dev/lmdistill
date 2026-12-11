@@ -1,9 +1,10 @@
 #![allow(dead_code)]
 
-use prometheus::{
-    Registry, Counter, CounterVec, Histogram, HistogramVec, HistogramOpts, Opts, Encoder, TextEncoder,
-};
 use lazy_static::lazy_static;
+use prometheus::{
+    Counter, CounterVec, Encoder, Histogram, HistogramOpts, HistogramVec, Opts, Registry,
+    TextEncoder,
+};
 
 lazy_static! {
     /// Prometheus registry for all metrics
@@ -198,9 +199,7 @@ pub fn record_judge_evaluation(
 
 /// Record observation
 pub fn record_observation(tenant_id: &str) {
-    OBSERVATIONS_RECORDED
-        .with_label_values(&[tenant_id])
-        .inc();
+    OBSERVATIONS_RECORDED.with_label_values(&[tenant_id]).inc();
 }
 
 /// Record cache hit

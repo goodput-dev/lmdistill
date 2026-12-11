@@ -1,8 +1,8 @@
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
+use uuid::Uuid;
 
 /// Tenant identifier
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -93,18 +93,17 @@ impl MessageContent {
     pub fn as_text(&self) -> String {
         match self {
             MessageContent::Text(s) => s.clone(),
-            MessageContent::Parts(parts) => {
-                parts.iter()
-                    .filter_map(|p| {
-                        if let ContentPart::Text { text } = p {
-                            Some(text.as_str())
-                        } else {
-                            None
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            }
+            MessageContent::Parts(parts) => parts
+                .iter()
+                .filter_map(|p| {
+                    if let ContentPart::Text { text } = p {
+                        Some(text.as_str())
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
         }
     }
 }
@@ -180,7 +179,11 @@ pub struct Tool {
 
 impl Tool {
     /// Create a function tool
-    pub fn function(name: impl Into<String>, description: impl Into<String>, parameters: serde_json::Value) -> Self {
+    pub fn function(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        parameters: serde_json::Value,
+    ) -> Self {
         Self {
             tool_type: "function".to_string(),
             function: FunctionDefinition {
@@ -288,9 +291,7 @@ pub enum ResponseFormat {
     /// JSON object response
     JsonObject,
     /// JSON schema response (structured output)
-    JsonSchema {
-        json_schema: JsonSchemaSpec,
-    },
+    JsonSchema { json_schema: JsonSchemaSpec },
 }
 
 impl ResponseFormat {
@@ -630,8 +631,10 @@ pub enum OperationalMode {
 /// Provider type for multi-provider support
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum ProviderType {
     /// OpenAI (GPT-4, GPT-3.5, etc.)
+    #[default]
     OpenAI,
     /// Anthropic (Claude models)
     Anthropic,
@@ -641,12 +644,6 @@ pub enum ProviderType {
     Bedrock,
     /// Google (Gemini, Vertex AI)
     Google,
-}
-
-impl Default for ProviderType {
-    fn default() -> Self {
-        ProviderType::OpenAI
-    }
 }
 
 impl fmt::Display for ProviderType {
@@ -717,11 +714,7 @@ pub struct ObservationEnvelope {
 }
 
 impl ObservationEnvelope {
-    pub fn new(
-        metadata: RequestMetadata,
-        request: ChatRequest,
-        response: ChatResponse,
-    ) -> Self {
+    pub fn new(metadata: RequestMetadata, request: ChatRequest, response: ChatResponse) -> Self {
         Self {
             metadata,
             request,

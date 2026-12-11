@@ -1,13 +1,11 @@
-use lmdistill_core::{
-    TenantId, ChatRequest, ChatMessage, Cluster, RoutingStrategy, Error, Result,
-};
-use lmdistill_storage::MetadataStore;
 use crate::embeddings::EmbeddingService;
-use std::sync::Arc;
 use dashmap::DashMap;
-use usearch::{Index, IndexOptions, MetricKind, ScalarKind};
-use regex::Regex;
+use lmdistill_core::{ChatMessage, ChatRequest, Cluster, Error, Result, RoutingStrategy, TenantId};
+use lmdistill_storage::MetadataStore;
 use parking_lot::RwLock;
+use regex::Regex;
+use std::sync::Arc;
+use usearch::{Index, IndexOptions, MetricKind, ScalarKind};
 
 /// Embedding dimension for all-MiniLM-L6-v2
 const EMBEDDING_DIM: usize = 384;
@@ -52,10 +50,7 @@ pub struct SemanticRouter {
 }
 
 impl SemanticRouter {
-    pub fn new(
-        embeddings: Arc<EmbeddingService>,
-        metadata_store: Arc<MetadataStore>,
-    ) -> Self {
+    pub fn new(embeddings: Arc<EmbeddingService>, metadata_store: Arc<MetadataStore>) -> Self {
         Self {
             embeddings,
             metadata_store,
@@ -88,12 +83,15 @@ impl SemanticRouter {
     /// Add routing patterns for fast-path matching
     pub fn add_patterns(&self, patterns: Vec<(String, String, String)>) -> Result<()> {
         self.add_patterns_with_priority(
-            patterns.into_iter().map(|(n, p, m)| (n, p, m, 0)).collect()
+            patterns.into_iter().map(|(n, p, m)| (n, p, m, 0)).collect(),
         )
     }
 
     /// Add routing patterns with priority (higher priority = checked first)
-    pub fn add_patterns_with_priority(&self, patterns: Vec<(String, String, String, i32)>) -> Result<()> {
+    pub fn add_patterns_with_priority(
+        &self,
+        patterns: Vec<(String, String, String, i32)>,
+    ) -> Result<()> {
         let mut compiled_patterns = Vec::new();
 
         for (name, pattern_str, model, priority) in patterns {
@@ -101,7 +99,10 @@ impl SemanticRouter {
                 Ok(regex) => {
                     tracing::info!(
                         "Compiled pattern '{}' (priority {}): {} -> {}",
-                        name, priority, pattern_str, model
+                        name,
+                        priority,
+                        pattern_str,
+                        model
                     );
                     compiled_patterns.push(RoutingPattern {
                         name,
@@ -121,7 +122,7 @@ impl SemanticRouter {
         }
 
         // Sort by priority (descending)
-        compiled_patterns.sort_by(|a, b| b.priority.cmp(&a.priority));
+        compiled_patterns.sort_by_key(|p| std::cmp::Reverse(p.priority));
 
         *self.patterns.write() = compiled_patterns;
         Ok(())
@@ -143,8 +144,7 @@ impl SemanticRouter {
 
         // Layer 1: Check for user-provided cluster hint (from request user field)
         if let Some(ref user_hint) = request.user {
-            if user_hint.starts_with("cluster:") {
-                let cluster_id = &user_hint[8..];
+            if let Some(cluster_id) = user_hint.strip_prefix("cluster:") {
                 if let Some(cluster) = self.metadata_store.get_cluster(tenant_id, cluster_id)? {
                     return Ok(RoutingDecision {
                         model: cluster.recommended_model.clone(),
@@ -223,11 +223,15 @@ impl SemanticRouter {
         clusters: &[Cluster],
     ) -> Result<(Cluster, f32)> {
         // Search for nearest neighbor
-        let results = entry.index.search(embedding, 1)
+        let results = entry
+            .index
+            .search(embedding, 1)
             .map_err(|e| Error::RoutingError(format!("usearch search failed: {}", e)))?;
 
         if results.keys.is_empty() {
-            return Err(Error::RoutingError("No clusters found in index".to_string()));
+            return Err(Error::RoutingError(
+                "No clusters found in index".to_string(),
+            ));
         }
 
         let cluster_idx = results.keys[0] as usize;
@@ -237,11 +241,14 @@ impl SemanticRouter {
         let similarity = 1.0 - distance;
 
         if cluster_idx >= entry.cluster_ids.len() {
-            return Err(Error::RoutingError("Invalid cluster index from usearch".to_string()));
+            return Err(Error::RoutingError(
+                "Invalid cluster index from usearch".to_string(),
+            ));
         }
 
         let cluster_id = &entry.cluster_ids[cluster_idx];
-        let cluster = clusters.iter()
+        let cluster = clusters
+            .iter()
             .find(|c| &c.id == cluster_id)
             .ok_or_else(|| Error::ClusterNotFound(cluster_id.clone()))?;
 
@@ -312,15 +319,17 @@ impl SemanticRouter {
             .map_err(|e| Error::RoutingError(format!("Failed to create usearch index: {}", e)))?;
 
         // Reserve capacity
-        index.reserve(clusters_with_centroids.len())
+        index
+            .reserve(clusters_with_centroids.len())
             .map_err(|e| Error::RoutingError(format!("Failed to reserve index capacity: {}", e)))?;
 
         // Add cluster centroids to index
         let mut cluster_ids = Vec::with_capacity(clusters_with_centroids.len());
         for (idx, cluster) in clusters_with_centroids.iter().enumerate() {
             let centroid = cluster.centroid_embedding.as_ref().unwrap();
-            index.add(idx as u64, centroid)
-                .map_err(|e| Error::RoutingError(format!("Failed to add cluster to index: {}", e)))?;
+            index.add(idx as u64, centroid).map_err(|e| {
+                Error::RoutingError(format!("Failed to add cluster to index: {}", e))
+            })?;
             cluster_ids.push(cluster.id.clone());
         }
 
@@ -331,10 +340,8 @@ impl SemanticRouter {
         );
 
         // Store the index
-        self.indexes.insert(
-            tenant_id.clone(),
-            ClusterIndexEntry { index, cluster_ids },
-        );
+        self.indexes
+            .insert(tenant_id.clone(), ClusterIndexEntry { index, cluster_ids });
 
         Ok(())
     }

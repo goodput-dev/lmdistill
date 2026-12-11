@@ -79,8 +79,7 @@ impl StorageBackend for SledBackend {
         let mut results = Vec::new();
 
         for item in tree.scan_prefix(prefix) {
-            let (k, v) = item
-                .map_err(|e| Error::StorageError(format!("Failed to scan: {}", e)))?;
+            let (k, v) = item.map_err(|e| Error::StorageError(format!("Failed to scan: {}", e)))?;
             results.push((k.to_vec(), v.to_vec()));
         }
 
@@ -105,8 +104,8 @@ impl StorageBackend for SledBackend {
         let mut keys = Vec::new();
 
         for item in tree.scan_prefix(prefix) {
-            let (k, _) = item
-                .map_err(|e| Error::StorageError(format!("Failed to scan keys: {}", e)))?;
+            let (k, _) =
+                item.map_err(|e| Error::StorageError(format!("Failed to scan keys: {}", e)))?;
             keys.push(k.to_vec());
         }
 
