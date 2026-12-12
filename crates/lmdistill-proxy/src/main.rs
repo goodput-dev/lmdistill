@@ -12,6 +12,7 @@ mod providers;
 use anyhow::Result;
 use clap::Parser;
 use cli::{Cli, Commands};
+use std::time::Duration;
 
 #[actix_web::main]
 async fn main() -> Result<()> {
@@ -62,12 +63,23 @@ async fn main() -> Result<()> {
             modes::run_proxy_mode_with_config_path(&bind, config, config_path).await?;
         }
 
-        Commands::Worker { worker_type, proxy } => {
-            modes::run_worker_mode(worker_type, &proxy, config).await?;
+        Commands::Worker {
+            worker_type,
+            proxy,
+            cluster_interval,
+        } => {
+            let interval = Duration::from_secs(cluster_interval.max(1));
+            modes::run_worker_mode(worker_type, &proxy, config, interval).await?;
         }
 
-        Commands::AllInOne { bind, num_workers } => {
-            modes::run_all_in_one_mode(&bind, num_workers, config).await?;
+        Commands::AllInOne {
+            bind,
+            num_workers,
+            cluster_interval,
+        } => {
+            let config_path = cli.config.exists().then_some(cli.config);
+            let interval = Duration::from_secs(cluster_interval.max(1));
+            modes::run_all_in_one_mode(&bind, num_workers, interval, config, config_path).await?;
         }
 
         Commands::Cluster { action } => {

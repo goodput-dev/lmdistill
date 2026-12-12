@@ -131,6 +131,34 @@ pub async fn get_cluster(
     Ok(HttpResponse::Ok().json(cluster))
 }
 
+/// DELETE /api/clusters/:cluster_id
+/// Delete one discovered cluster for a tenant
+pub async fn delete_cluster(
+    path: web::Path<(String,)>,
+    query: web::Query<TenantQuery>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let cluster_id = &path.0;
+    let tenant_id = TenantId::new(&query.tenant_id);
+
+    state
+        .metadata_store
+        .get_cluster(&tenant_id, cluster_id)
+        .map_err(actix_web::error::ErrorInternalServerError)?
+        .ok_or_else(|| actix_web::error::ErrorNotFound("Cluster not found"))?;
+    state
+        .metadata_store
+        .delete_cluster(&tenant_id, cluster_id)
+        .map_err(actix_web::error::ErrorInternalServerError)?;
+
+    tracing::info!("Deleted cluster {} for tenant {}", cluster_id, tenant_id.0);
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "status": "deleted",
+        "cluster_id": cluster_id,
+        "tenant_id": query.tenant_id,
+    })))
+}
+
 /// POST /api/clusters/trigger
 /// Trigger clustering analysis for a tenant
 pub async fn trigger_clustering(

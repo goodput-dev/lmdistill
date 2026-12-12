@@ -10,11 +10,6 @@ use lmdistill_storage::{MetadataStore, ObservationStore, SledBackend};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Run in proxy mode - HTTP server only
-pub async fn run_proxy_mode(bind: &str, config: Config) -> Result<()> {
-    run_proxy_mode_with_config_path(bind, config, None).await
-}
-
 /// Run in proxy mode with optional config file path for hot-reload
 pub async fn run_proxy_mode_with_config_path(
     bind: &str,
@@ -24,6 +19,14 @@ pub async fn run_proxy_mode_with_config_path(
     tracing::info!("Starting LMDistill in PROXY mode...");
     tracing::info!("Bind address: {}", bind);
 
+    let app_state = build_app_state(&config).await?;
+    serve(bind, app_state, config_path).await
+}
+
+/// Open storage and build every service the proxy needs. The returned state owns the
+/// only handle on the sled database, so anything else in the process (such as the
+/// all-in-one workers) must reuse its stores rather than open the database again.
+pub async fn build_app_state(config: &Config) -> Result<Arc<AppState>> {
     // Initialize storage
     tracing::info!("Initializing storage at: {}", config.storage.metadata_path);
     let backend = Arc::new(SledBackend::new(&config.storage.metadata_path)?);
@@ -36,7 +39,7 @@ pub async fn run_proxy_mode_with_config_path(
     ));
 
     // Initialize tenants from config
-    initialize_tenants(&metadata_store, &config).await?;
+    initialize_tenants(&metadata_store, config).await?;
 
     // Initialize embedding service
     tracing::info!(
@@ -89,6 +92,21 @@ pub async fn run_proxy_mode_with_config_path(
                 tracing::info!("Loaded plugin: {}", name);
             }
         }
+
+        // Attach loaded scripts to hooks: `hooks: { pre_route: [script_name] }`, where the
+        // script name is the file stem and the script defines a function named after the hook.
+        for (hook_name, scripts) in &config.plugins.hooks {
+            let Some(hook) = lmdistill_plugin::HookType::from_name(hook_name) else {
+                tracing::error!("Unknown hook '{}' in plugins.hooks", hook_name);
+                continue;
+            };
+            for script in scripts {
+                // Accept the older `script::function` form; the function is always the hook name.
+                let script = script.split("::").next().unwrap_or(script).to_string();
+                tracing::info!("Registered plugin '{}' for hook {}", script, hook_name);
+                plugin_engine.register_hook(hook, script);
+            }
+        }
     }
 
     // Create app state
@@ -102,6 +120,15 @@ pub async fn run_proxy_mode_with_config_path(
 
     tracing::info!("All services initialized");
 
+    Ok(app_state)
+}
+
+/// Serve the OpenAI-compatible and management API until the server is stopped.
+pub async fn serve(
+    bind: &str,
+    app_state: Arc<AppState>,
+    config_path: Option<PathBuf>,
+) -> Result<()> {
     // Start configuration hot-reload watcher if config path is provided
     if let Some(ref config_file) = config_path {
         let watcher = ConfigWatcher::new(config_file.to_string_lossy().to_string());
@@ -142,6 +169,10 @@ pub async fn run_proxy_mode_with_config_path(
             .route(
                 "/api/clusters/{cluster_id}",
                 web::get().to(crate::management_handlers::get_cluster),
+            )
+            .route(
+                "/api/clusters/{cluster_id}",
+                web::delete().to(crate::management_handlers::delete_cluster),
             )
             .route(
                 "/api/clusters/trigger",

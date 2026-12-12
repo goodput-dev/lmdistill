@@ -42,20 +42,28 @@ pub enum Commands {
         #[arg(short, long, default_value = "all")]
         worker_type: WorkerType,
 
-        /// Proxy address to connect to
+        /// Proxy address (informational; the worker reads storage directly)
         #[arg(short, long, default_value = "127.0.0.1:8000")]
         proxy: String,
+
+        /// Seconds between clustering runs (the first run starts immediately)
+        #[arg(long, default_value_t = 300)]
+        cluster_interval: u64,
     },
 
-    /// Run all components (proxy + workers) - forks processes
+    /// Run the proxy and background workers in one process
     AllInOne {
         /// Bind address for proxy
         #[arg(short, long, default_value = "127.0.0.1:8000")]
         bind: String,
 
-        /// Number of worker processes to fork
+        /// Number of workers to start, in order: cluster, judge, finetune, snapshot
         #[arg(short, long, default_value = "2")]
         num_workers: usize,
+
+        /// Seconds between clustering runs (the first run starts immediately)
+        #[arg(long, default_value_t = 300)]
+        cluster_interval: u64,
     },
 
     /// Cluster management commands
@@ -71,7 +79,7 @@ pub enum Commands {
     },
 }
 
-#[derive(Debug, Clone, clap::ValueEnum)]
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum WorkerType {
     /// Clustering worker (HDBSCAN)
     Cluster,

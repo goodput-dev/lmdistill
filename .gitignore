@@ -33,3 +33,7 @@ __pycache__/
 # Local runs of the README quickstart
 /conf
 /simllm-data
+
+# Experiment outputs (regenerate with experiments/discovery.py)
+/experiments/results
+/docs/assets/site

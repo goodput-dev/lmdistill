@@ -2,16 +2,23 @@ use crate::cli::WorkerType;
 use crate::config::Config;
 use anyhow::Result;
 use lmdistill_core::TenantId;
+use lmdistill_router::SemanticRouter;
 use lmdistill_storage::{MetadataStore, ObservationStore, SledBackend};
 use lmdistill_worker::{ClusteringWorker, FineTuningWorker, JudgeJob, JudgeWorker};
 use std::env;
 use std::sync::Arc;
+use std::time::Duration;
 
-/// Run in worker mode - background processing only
+/// Run in worker mode - background processing only.
+///
+/// The worker opens the sled database itself, and sled allows one process per database,
+/// so a standalone worker must not share `storage.metadata_path` with a running proxy.
+/// Use `all-in-one` to run workers next to a live proxy.
 pub async fn run_worker_mode(
     worker_type: WorkerType,
     proxy_addr: &str,
     config: Config,
+    cluster_interval: Duration,
 ) -> Result<()> {
     tracing::info!("Starting LMDistill in WORKER mode...");
     tracing::info!("Worker type: {:?}", worker_type);
@@ -28,11 +35,40 @@ pub async fn run_worker_mode(
     ));
 
     // Initialize embedding service for clustering
-    let embeddings = Arc::new(lmdistill_router::EmbeddingService::new(10000)?);
+    let embeddings = Arc::new(lmdistill_router::EmbeddingService::new(
+        config.routing.embedding_cache_size,
+    )?);
 
+    run_workers(
+        worker_type,
+        metadata_store,
+        observation_store,
+        embeddings,
+        None,
+        cluster_interval,
+    )
+    .await
+}
+
+/// Run one worker type (or all of them) on already-open stores.
+pub async fn run_workers(
+    worker_type: WorkerType,
+    metadata_store: Arc<MetadataStore>,
+    observation_store: Arc<ObservationStore>,
+    embeddings: Arc<lmdistill_router::EmbeddingService>,
+    router: Option<Arc<SemanticRouter>>,
+    cluster_interval: Duration,
+) -> Result<()> {
     match worker_type {
         WorkerType::Cluster => {
-            run_clustering_worker(metadata_store, observation_store, embeddings).await?;
+            run_clustering_worker(
+                metadata_store,
+                observation_store,
+                embeddings,
+                router,
+                cluster_interval,
+            )
+            .await?;
         }
 
         WorkerType::Judge => {
@@ -48,7 +84,14 @@ pub async fn run_worker_mode(
         }
 
         WorkerType::All => {
-            run_all_workers(metadata_store, observation_store, embeddings).await?;
+            run_all_workers(
+                metadata_store,
+                observation_store,
+                embeddings,
+                router,
+                cluster_interval,
+            )
+            .await?;
         }
     }
 
@@ -60,16 +103,21 @@ async fn run_clustering_worker(
     metadata_store: Arc<MetadataStore>,
     observation_store: Arc<ObservationStore>,
     embeddings: Arc<lmdistill_router::EmbeddingService>,
+    router: Option<Arc<SemanticRouter>>,
+    cluster_interval: Duration,
 ) -> Result<()> {
-    tracing::info!("Initializing clustering worker...");
+    tracing::info!(
+        "Initializing clustering worker (every {}s)...",
+        cluster_interval.as_secs()
+    );
     let worker = ClusteringWorker::new(
         Arc::clone(&metadata_store),
         Arc::clone(&observation_store),
         Arc::clone(&embeddings),
     );
 
-    // Run clustering periodically
-    let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(300)); // 5 minutes
+    // Run clustering periodically; the first run starts immediately
+    let mut interval = tokio::time::interval(cluster_interval);
 
     loop {
         tokio::select! {
@@ -82,6 +130,18 @@ async fn run_clustering_worker(
                         for tenant in tenants {
                             if let Err(e) = worker.process_job(tenant.id.clone()).await {
                                 tracing::error!("Clustering failed for {}: {}", tenant.id.0, e);
+                                continue;
+                            }
+                            // In-process with a proxy: refresh its routing index too
+                            if let Some(router) = &router {
+                                match metadata_store.list_clusters(&tenant.id) {
+                                    Ok(clusters) => {
+                                        if let Err(e) = router.update_cluster_index(&tenant.id, clusters) {
+                                            tracing::error!("Failed to update cluster index: {}", e);
+                                        }
+                                    }
+                                    Err(e) => tracing::error!("Failed to list clusters: {}", e),
+                                }
                             }
                         }
                     }
@@ -326,6 +386,8 @@ async fn run_all_workers(
     metadata_store: Arc<MetadataStore>,
     observation_store: Arc<ObservationStore>,
     embeddings: Arc<lmdistill_router::EmbeddingService>,
+    router: Option<Arc<SemanticRouter>>,
+    cluster_interval: Duration,
 ) -> Result<()> {
     tracing::info!("Starting all worker types in parallel...");
 
@@ -335,8 +397,14 @@ async fn run_all_workers(
         let observation_store = Arc::clone(&observation_store);
         let embeddings = Arc::clone(&embeddings);
         tokio::spawn(async move {
-            if let Err(e) =
-                run_clustering_worker(metadata_store, observation_store, embeddings).await
+            if let Err(e) = run_clustering_worker(
+                metadata_store,
+                observation_store,
+                embeddings,
+                router,
+                cluster_interval,
+            )
+            .await
             {
                 tracing::error!("Clustering worker failed: {}", e);
             }
@@ -372,13 +440,15 @@ async fn run_all_workers(
         })
     };
 
-    // Wait for any worker to complete (or all on shutdown)
-    tokio::select! {
-        _ = clustering_handle => { tracing::info!("Clustering worker exited"); }
-        _ = judge_handle => { tracing::info!("Judge worker exited"); }
-        _ = finetuning_handle => { tracing::info!("Fine-tuning worker exited"); }
-        _ = snapshot_handle => { tracing::info!("Snapshot worker exited"); }
-    }
+    // Keep running until every worker has stopped: one worker failing (for example the
+    // fine-tuning worker without OPENAI_API_KEY) must not take the others down.
+    let _ = tokio::join!(
+        clustering_handle,
+        judge_handle,
+        finetuning_handle,
+        snapshot_handle
+    );
+    tracing::info!("All workers exited");
 
     Ok(())
 }

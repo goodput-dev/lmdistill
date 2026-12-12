@@ -39,7 +39,6 @@ PALETTES = {
 }
 
 SGR = re.compile(r"\x1b\[([0-9;]*)m")
-_ANY_ESC = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]|\r")
 OTHER_ESC = re.compile(r"\x1b\[[0-9;?]*[A-Za-ln-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]|\r")
 
 
@@ -137,6 +136,12 @@ def run_in_pty(cmd: str, cwd: str | None, cols: int) -> str:
     return p.stdout.decode("utf-8", "replace")
 
 
+def rows(line: str, cols: int) -> int:
+    """Screen rows a line takes once wrapped at `cols` (escape codes don't count)."""
+    visible = OTHER_ESC.sub("", SGR.sub("", line))
+    return max(1, -(-len(visible) // cols))
+
+
 def find_chrome(explicit: str | None) -> str:
     cands = [explicit, os.environ.get("TERMSHOT_CHROME")]
     cands += sorted(glob.glob(os.path.expanduser(
@@ -185,13 +190,12 @@ def main() -> None:
         if cmd is not None:
             body.append(f'<span style="color:{pal["prompt"]}">{html.escape(a.prompt)}</span>'
                         f'<span style="font-weight:700">{html.escape(cmd)}</span>\n')
-            nlines += 1
+            nlines += rows(a.prompt + cmd, a.cols)
         lines = output.replace("\r\n", "\n").rstrip("\n").split("\n")
         room = max(a.max_lines - nlines, 0)
         if len(lines) > room:
             lines = lines[:room] + [f"\x1b[2m… {len(lines) - room} more lines\x1b[0m"]
-        # Count wrapped rows, not logical lines, so long lines don't push the end off the canvas.
-        nlines += sum(max(1, -(-len(_ANY_ESC.sub("", ln)) // a.cols)) for ln in lines)
+        nlines += sum(rows(l, a.cols) for l in lines)
         body.append(ansi_to_html("\n".join(lines), pal["ansi"]) + "\n")
 
     width = int(a.cols * 8.43) + 56

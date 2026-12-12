@@ -1,6 +1,6 @@
 [workspace]
 members = [
-    "crates/lmdistill-proxy",
+    "crates/lmdistill-proxy",  # package `lmdistill` (the binary)
     "crates/lmdistill-core",
     "crates/lmdistill-storage",
     "crates/lmdistill-router",
