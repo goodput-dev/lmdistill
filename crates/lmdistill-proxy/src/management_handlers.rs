@@ -77,6 +77,41 @@ pub struct PerformanceMetrics {
     pub p99_latency_ms: f64,
 }
 
+/// Query for exporting captured observations
+#[derive(Debug, Deserialize)]
+pub struct ExportQuery {
+    pub tenant_id: String,
+    /// Most recent N observations (default: all)
+    pub limit: Option<usize>,
+}
+
+/// GET /api/observations/export
+/// Captured observations for a tenant as JSON Lines (one `ObservationEnvelope`
+/// per line, oldest first). `lmdistill train dataset import` reads this format.
+pub async fn export_observations(
+    query: web::Query<ExportQuery>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let tenant_id = TenantId::new(&query.tenant_id);
+    let mut observations = state
+        .observation_store
+        .get_recent(&tenant_id, query.limit.unwrap_or(usize::MAX))
+        .map_err(actix_web::error::ErrorInternalServerError)?;
+    observations.reverse();
+
+    let mut body = Vec::new();
+    for observation in &observations {
+        serde_json::to_writer(&mut body, observation)
+            .map_err(actix_web::error::ErrorInternalServerError)?;
+        body.push(b'\n');
+    }
+
+    Ok(HttpResponse::Ok()
+        .content_type("application/x-ndjson")
+        .insert_header(("x-lmdistill-count", observations.len().to_string()))
+        .body(body))
+}
+
 /// GET /api/clusters
 /// List all discovered clusters for a tenant
 pub async fn list_clusters(

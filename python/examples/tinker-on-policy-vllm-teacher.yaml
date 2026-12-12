@@ -1,0 +1,18 @@
+# Recipe (b) with the teacher behind an OpenAI-compatible server that returns
+# echoed prompt logprobs (vLLM / SGLang /v1/completions). OpenAI's own API does not.
+name: support-opd-vllm
+backend: tinker
+recipe: on_policy_distill
+base_model: Qwen/Qwen3-8B
+dataset:
+  path: ../data/canonical.jsonl
+distill:
+  teacher:
+    kind: openai_compatible
+    model: Qwen/Qwen3-32B
+    base_url: http://gpu-box:8000/v1
+    api_key_env: TEACHER_API_KEY     # optional; the name of the variable, never the key
+  steps: 100
+  prompts_per_step: 16
+  group_size: 4
+  max_tokens: 1024

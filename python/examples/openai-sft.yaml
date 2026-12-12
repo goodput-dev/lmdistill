@@ -1,0 +1,19 @@
+# OpenAI fine-tuning (SFT). OpenAI stops accepting new self-serve jobs on 2026-12-15;
+# the same file works with --backend azure (Foundry) or --backend nebius.
+name: support-openai
+backend: openai
+recipe: sft
+base_model: gpt-4.1-mini-2025-04-14
+dataset:
+  path: ../data/canonical.jsonl
+  validation_fraction: 0.1
+hyperparameters:
+  epochs: 3
+output:
+  suffix: support
+pricing:
+  train_per_mtok: 5.0   # check the provider's pricing page; used only for the estimate
+backend_options:
+  azure:
+    training_type: GlobalStandard
+    # deployment: my-ft-deployment   # once you have deployed the fine-tuned model
