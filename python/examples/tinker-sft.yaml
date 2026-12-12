@@ -1,0 +1,24 @@
+# Recipe (a): off-policy SFT on captured teacher answers, on Thinking Machines Tinker.
+#   export TINKER_API_KEY=...
+#   lmdistill train --backend tinker --config examples/tinker-sft.yaml --dry-run
+name: support-sft
+backend: tinker
+recipe: sft
+base_model: Qwen/Qwen3-8B
+dataset:
+  path: ../data/canonical.jsonl     # from `lmdistill train dataset import`
+  validation_fraction: 0.05
+hyperparameters:
+  epochs: 2
+  batch_size: 16
+  learning_rate: 0.0002
+  lora_rank: 32
+output:
+  save_every: 50
+max_cost_usd: 25
+backend_options:
+  tinker:
+    # Set this to emit a Tinker Serving model string in export-ultrallm-config
+    # (the base must be serving-eligible; see the Tinker Serving docs).
+    # serving_model_id: "thinkingmachines/Inkling-2-Small:peft:262144:serving"
+    max_length: 4096

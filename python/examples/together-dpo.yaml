@@ -1,0 +1,16 @@
+# Recipe (c): DPO from preference pairs on Together AI.
+name: support-dpo
+backend: together
+recipe: dpo
+base_model: meta-llama/Meta-Llama-3.1-8B-Instruct-Reference
+dataset:
+  path: ../data/preferences.jsonl   # canonical records with a "preference" field
+hyperparameters:
+  epochs: 1
+  learning_rate: 0.00001
+  beta: 0.1
+  lora_rank: 16
+  lora_alpha: 32
+output:
+  suffix: support-dpo
+max_cost_usd: 20

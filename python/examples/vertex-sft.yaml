@@ -1,0 +1,17 @@
+# Google Vertex AI Gemini supervised tuning (recipe dpo => preference tuning).
+#   gcloud auth application-default login
+name: support-gemini
+backend: vertex
+recipe: sft
+base_model: gemini-2.5-flash
+dataset:
+  path: ../data/canonical.jsonl
+  validation_fraction: 0.1
+hyperparameters:
+  epochs: 3
+  lora_rank: 4          # adapter size: 1, 2, 4, 8, 16 or 32
+backend_options:
+  vertex:
+    project: ${GOOGLE_CLOUD_PROJECT}
+    location: us-central1
+    gcs_bucket: my-tuning-bucket

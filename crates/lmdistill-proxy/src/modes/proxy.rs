@@ -148,6 +148,10 @@ pub async fn run_proxy_mode_with_config_path(
                 web::post().to(crate::management_handlers::trigger_clustering),
             )
             .route(
+                "/api/observations/export",
+                web::get().to(crate::management_handlers::export_observations),
+            )
+            .route(
                 "/api/tenants",
                 web::get().to(crate::management_handlers::list_tenants),
             )

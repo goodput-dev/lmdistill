@@ -229,6 +229,66 @@ async fn unload_plugin(name: &str, api_url: &str) -> Result<()> {
     Ok(())
 }
 
+/// Download captured observations as JSON Lines from a running proxy.
+pub async fn export_observations(
+    tenant_id: &str,
+    limit: Option<usize>,
+    output: Option<&std::path::Path>,
+    api_url: &str,
+) -> Result<()> {
+    let client = reqwest::Client::new();
+    let mut request = client
+        .get(format!("{}/api/observations/export", api_url))
+        .query(&[("tenant_id", tenant_id)]);
+    if let Some(limit) = limit {
+        request = request.query(&[("limit", limit)]);
+    }
+    let response = request.send().await?;
+    if !response.status().is_success() {
+        anyhow::bail!("Failed to export observations: {}", response.status());
+    }
+    let body = response.bytes().await?;
+    let count = body.iter().filter(|b| **b == b'\n').count();
+    match output {
+        Some(path) => {
+            std::fs::write(path, &body)?;
+            eprintln!(
+                "Exported {} observations for tenant '{}' to {}",
+                count,
+                tenant_id,
+                path.display()
+            );
+        }
+        None => {
+            use std::io::Write;
+            std::io::stdout().write_all(&body)?;
+        }
+    }
+    Ok(())
+}
+
+/// Run the Python training CLI (`lmdistill-train`) with the given arguments and
+/// return its exit code. `LMDISTILL_TRAIN_BIN` overrides the program name.
+pub fn run_train(args: &[String]) -> i32 {
+    let program =
+        std::env::var("LMDISTILL_TRAIN_BIN").unwrap_or_else(|_| "lmdistill-train".to_string());
+    match std::process::Command::new(&program).args(args).status() {
+        Ok(status) => status.code().unwrap_or(1),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!(
+                "error: `lmdistill train` needs the Python package: pip install lmdistill \
+                 (or `pip install -e python/` from a checkout); {} was not found on PATH",
+                program
+            );
+            127
+        }
+        Err(err) => {
+            eprintln!("error: failed to run {}: {}", program, err);
+            1
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

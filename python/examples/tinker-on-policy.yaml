@@ -1,0 +1,27 @@
+# Recipe (b): on-policy distillation on Tinker. The student samples, the teacher
+# scores the student's tokens (compute_logprobs), advantage = -reverse KL.
+# Teacher and student must share a tokenizer.
+name: support-opd
+backend: tinker
+recipe: on_policy_distill
+base_model: Qwen/Qwen3-8B
+dataset:
+  path: ../data/canonical.jsonl     # only the prompts are used
+hyperparameters:
+  learning_rate: 0.0001
+  lora_rank: 32
+distill:
+  teacher:
+    kind: service                   # a model on the same service (Tinker)
+    model: Qwen/Qwen3.5-9B
+    # checkpoint: tinker://<run>/sampler_weights/final   # or a trained teacher
+  steps: 100
+  prompts_per_step: 16
+  group_size: 4
+  max_tokens: 1024
+  temperature: 1.0
+  kl_penalty_coef: 1.0
+  kl_discount_factor: 0.0
+output:
+  save_every: 25
+max_cost_usd: 50
