@@ -139,7 +139,7 @@ Watch `reverse_kl` fall. The teacher is one of:
 Either way, the teacher must use the student's tokenizer.
 
 <p align="center">
-  <img src="assets/train-tinker-opd.png" alt="Terminal: lmdistill train runs the on-policy distillation recipe on the tinker backend with the offline fake client; it prints a cost estimate, then eight steps whose reverse KL falls from about 0.4 to under 0.1, and finishes with the final sampler checkpoint path and the command to download the LoRA adapter" width="860">
+  <img src="assets/train-tinker-opd.png" alt="Terminal: lmdistill train runs the on-policy distillation recipe on the tinker backend with the offline fake client; it prints a cost estimate, then eight steps whose reverse KL against the teacher falls from 0.80 to about 0.32, and finishes with the final sampler checkpoint path and the command to download the LoRA adapter" width="860">
 </p>
 
 The run above uses the bundled fake client (`LMDISTILL_TINKER_CLIENT=lmdistill.testing.fake_tinker:FakeServiceClient`). That client is a tiny unigram model, trained with real gradients, so the falling KL shows that the loop and the math work end to end. It says nothing about what a real model will do.
@@ -165,7 +165,7 @@ Some providers only serve a tuned model after you deploy it. The entry then carr
 | Tinker Serving | A serving-eligible base model; set `backend_options.tinker.serving_model_id` |
 
 <p align="center">
-  <img src="assets/train-openai-mock.png" alt="Terminal: lmdistill train submits the support dataset to the OpenAI backend pointed at the local mock fine-tuning API; the job moves from validating_files through queued and running to succeeded with model ft:gpt-4.1-mini-2025-04-14:org-mock:support; export-ultrallm-config then prints a model_list entry with model openai/ft:..., api_key ${OPENAI_API_KEY} and model_info naming the lmdistill job" width="860">
+  <img src="assets/train-openai-mock.png" alt="Terminal: lmdistill train submits the support dataset to the OpenAI backend pointed at the local mock fine-tuning API; the job moves from queued through running to succeeded with model ft:gpt-4.1-mini-2025-04-14:org-mock:support; export-ultrallm-config then prints a model_list entry with model openai/ft:..., api_key ${OPENAI_API_KEY} and model_info naming the lmdistill job" width="860">
 </p>
 
 ## 5. Evaluate it: LMStore

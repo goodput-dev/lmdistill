@@ -15,6 +15,13 @@ from pydantic import BaseModel, Field
 from lmdistill.errors import LmdistillError
 
 
+def fmt_metric(value: Any) -> str:
+    """Format a progress metric: whole numbers without decimals, other floats to 4 places."""
+    if isinstance(value, float):
+        return f"{value:,.0f}" if value.is_integer() else f"{value:.4f}"
+    return str(value)
+
+
 class JobState(str, Enum):
     PENDING = "pending"
     RUNNING = "running"

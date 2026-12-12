@@ -26,7 +26,7 @@ from lmdistill import __version__, backends, config, dataset, lmstore, ultrallm
 from lmdistill.backends.base import TrainingBackend
 from lmdistill.dataset import LoadReport, Record
 from lmdistill.errors import LmdistillError
-from lmdistill.jobs import JobRecord, JobState, JobStore, home
+from lmdistill.jobs import JobRecord, JobState, JobStore, fmt_metric, home
 from lmdistill.promotion import PromotionCriteria
 from lmdistill.secrets import install_redaction, optional_env, require_env
 
@@ -77,9 +77,7 @@ def print_job(job: JobRecord) -> None:
     if job.remote_id:
         out(f"remote id  {job.remote_id}")
     if job.progress:
-        shown = ", ".join(
-            f"{k} {v:.4f}" if isinstance(v, float) else f"{k} {v}" for k, v in job.progress.items()
-        )
+        shown = ", ".join(f"{k} {fmt_metric(v)}" for k, v in job.progress.items())
         out(f"progress   {shown}")
     if job.estimate and job.estimate.usd is not None:
         out(f"estimate   ${job.estimate.usd:,.2f}  ({job.estimate.basis})")

@@ -5,7 +5,7 @@
 # traffic, the bundled fake Tinker client stands in for Tinker, and the bundled mock
 # fine-tuning API stands in for OpenAI. No provider is called and no key is needed.
 #
-# Requires: cargo, curl, python3 (3.10+) with venv, a headless Chromium (see termshot.py),
+# Requires: cargo, curl, uv (or python3 3.10+ with venv), a headless Chromium (see termshot.py),
 # and a simllm binary (SIMLLM=/path/to/simllm, default: ../simllm/target/release/simllm).
 # Ports: simllm 39080, lmdistill proxy 39000, mock fine-tuning API 39799.
 set -euo pipefail
@@ -28,10 +28,15 @@ cp "$SHOTS/lmdistill.yaml" "$WORK/conf/lmdistill.yaml"
 [ -d "$ROOT/.fastembed_cache" ] && ln -s "$ROOT/.fastembed_cache" "$WORK/.fastembed_cache"
 
 # The Python training CLI, in a throwaway venv; `lmdistill train` finds it on PATH.
-python3 -m venv "$WORK/venv"
-"$WORK/venv/bin/pip" install --quiet -e "$ROOT/python"
+if command -v uv >/dev/null; then
+  uv venv --quiet --python 3.12 "$WORK/venv"
+  VIRTUAL_ENV="$WORK/venv" uv pip install --quiet -e "$ROOT/python"
+else
+  python3 -m venv "$WORK/venv"
+  "$WORK/venv/bin/pip" install --quiet -e "$ROOT/python"
+fi
 ln -s "$WORK/venv/bin/lmdistill-train" "$WORK/bin/lmdistill-train"
-export PATH="$WORK/bin:$PATH" LMDISTILL_HOME="$WORK/home"
+export PATH="$WORK/bin:$PATH" LMDISTILL_HOME="$WORK/home" RUST_LOG=error
 cd "$WORK"
 
 shot() { python3 "$SHOTS/termshot.py" --cwd "$WORK" "$@"; }
@@ -42,7 +47,7 @@ wait_http() { for _ in $(seq 1 120); do curl -sf -m1 "$1" >/dev/null && return 0
 "$SIMLLM" serve --config "$SHOTS/simllm.yaml" --storage "$WORK/simllm-data" > simllm.log 2>&1 &
 PIDS+=($!)
 wait_http "http://127.0.0.1:39080/health"
-RUST_LOG=warn lmdistill --config conf/lmdistill.yaml proxy --bind "127.0.0.1:$PORT" > proxy.log 2>&1 &
+lmdistill --config conf/lmdistill.yaml proxy --bind "127.0.0.1:$PORT" > proxy.log 2>&1 &
 PIDS+=($!)
 wait_http "http://127.0.0.1:$PORT/health"
 "$WORK/venv/bin/python" -m lmdistill.testing.mock_server --port "$MOCK_PORT" > mock.log 2>&1 &

@@ -22,7 +22,7 @@ from typing import Any
 
 from lmdistill.config import ExperimentConfig
 from lmdistill.dataset import Record
-from lmdistill.jobs import JobRecord, JobState, JobStore
+from lmdistill.jobs import JobRecord, JobState, JobStore, fmt_metric
 from lmdistill.recipes import opd_math
 from lmdistill.recipes.render import render_example, render_prompt
 from lmdistill.recipes.teachers import Teacher, resolve
@@ -114,7 +114,7 @@ class TinkerProtocolRunner:
     def step_done(self, step: int, total: int, metrics: dict[str, float]) -> None:
         self.job.progress.update({"step": step, "total_steps": total, **metrics})
         self.store.save(self.job)
-        shown = "  ".join(f"{k} {v:.4f}" for k, v in metrics.items())
+        shown = "  ".join(f"{k} {fmt_metric(v)}" for k, v in metrics.items())
         self.progress(f"step {step}/{total}  {shown}")
         every = self.cfg.output.save_every
         if every and step % every == 0 and step < total:
