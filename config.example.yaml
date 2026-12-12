@@ -66,4 +66,5 @@ tenants:
         api_key: "${OPENAI_API_KEY}"
 
       anthropic:
+        provider_type: "anthropic"
         api_key: "${ANTHROPIC_API_KEY}"

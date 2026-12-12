@@ -428,15 +428,10 @@ pub async fn load_plugin(
         }
     };
 
-    // Read the plugin script
-    let script = std::fs::read_to_string(&body.path).map_err(|e| {
-        actix_web::error::ErrorInternalServerError(format!("Failed to read plugin: {}", e))
-    })?;
-
-    // Register the plugin
+    // Load the script from its path (kept for reload) and attach it to the hook
     state
         .plugin_engine
-        .register_plugin(&body.name, hook_type, &script)
+        .register_plugin_from_path(&body.name, hook_type, &body.path)
         .map_err(|e| {
             actix_web::error::ErrorInternalServerError(format!("Failed to register plugin: {}", e))
         })?;
