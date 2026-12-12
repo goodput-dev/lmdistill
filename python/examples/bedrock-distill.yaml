@@ -1,0 +1,19 @@
+# Amazon Bedrock: fine-tune Nova Micro on captured answers, or set teacher_model to
+# let Bedrock distil from Nova Pro (it then uses only the prompts).
+name: support-nova
+backend: bedrock
+recipe: sft
+base_model: amazon.nova-micro-v1:0:128k
+dataset:
+  path: ../data/canonical.jsonl
+  validation_fraction: 0.1
+hyperparameters:
+  epochs: 2
+  learning_rate: 0.00001
+  warmup_steps: 10
+backend_options:
+  bedrock:
+    region: us-east-1
+    role_arn: ${BEDROCK_CUSTOMIZATION_ROLE_ARN}
+    s3_bucket: ${BEDROCK_TRAINING_BUCKET}
+    # teacher_model: amazon.nova-pro-v1:0

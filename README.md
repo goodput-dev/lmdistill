@@ -104,6 +104,7 @@ What runs today:
 | Semantic routing | Regex patterns and a usearch nearest-cluster index that can rewrite the requested model when a tenant enables routing | `crates/lmdistill-router` |
 | LLM-as-judge | Teacher/student comparison with a structured verdict, using the OpenAI API when `OPENAI_API_KEY` is set and a text-similarity fallback otherwise | `crates/lmdistill-worker/src/judge.rs` |
 | Fine-tuning orchestration | Builds JSONL from a cluster's observations and submits, polls and cancels OpenAI fine-tuning jobs | `crates/lmdistill-worker/src/finetuning.rs` |
+| Hosted training (Python) | `lmdistill train`: turns captured traffic into a canonical dataset and trains students on Tinker, Fireworks, OpenAI, Together, Amazon Bedrock, Vertex AI, Azure OpenAI and Nebius. SFT on every backend, on-policy distillation on Tinker and Fireworks, DPO where the provider offers it; exports an ultrallm `model_list` entry and scores to LMStore. See [docs/hosted-training.md](docs/hosted-training.md) | `python/` |
 | Plugins | Rhai scripts on hooks (`pre_route`, `post_route`, `model_switch_policy`, `judge_override`, synthetic data generation and guard), loaded and reloaded through `lmdistill plugin` or `/api/plugins` | `crates/lmdistill-plugin` |
 | Operations | `/health`, Prometheus `/metrics`, management API for tenants and clusters, config hot reload | `crates/lmdistill-proxy` |
 | Demo | `demo/simulate_traffic.py` sends real traffic through the proxy; `demo/demo.py` is a scripted terminal walkthrough of the intended pipeline (its numbers are illustrative, not measured) | `demo/` |
@@ -117,12 +118,28 @@ Known limitations, measured while preparing this README:
 - With the default settings, discovery merges the five simulated task families into one cluster (see `experiments/discovery.py`); separating them is an open research question.
 - Streaming requests are forwarded but not stored as observations.
 - Each tenant has a `redaction_policy` setting, but it is stored only; prompts are captured in full.
-- `experiments/configs/example.yaml` documents the intended experiment format; the only runner today is `experiments/discovery.py`.
+- `experiments/configs/example.yaml` documents the intended experiment format; the runners today are `experiments/discovery.py` and, for hosted training, the files under `python/examples/`.
+- Hosted training is tested against mocks, a fake Tinker client and simllm only. No live provider run has been made from this repository; live runs need your own provider keys and are billed by the provider.
+
+## Hosted training
+
+```bash
+pip install './python[tinker]'        # or [bedrock], [vertex], [fireworks], [all]
+lmdistill export --tenant default -o captures.jsonl
+lmdistill train dataset import captures.jsonl -o canonical.jsonl
+export TINKER_API_KEY=...            # keys come from env vars only and are never logged
+lmdistill train --backend tinker --config python/examples/tinker-on-policy.yaml --dry-run
+lmdistill train --backend tinker --config python/examples/tinker-on-policy.yaml
+lmdistill train export-ultrallm-config <job>
+```
+
+The usage guide is [docs/hosted-training.md](docs/hosted-training.md); the provider survey, capability matrix and design are in [docs/design/hosted-training.md](docs/design/hosted-training.md).
 
 ## Roadmap
 
 The project is moving to a Python research core, with the Rust proxy kept as an optional capture sidecar:
 
+- Hosted training backends and recipes landed in `python/` (see Hosted training above); next: a `goodput` backend for Goodput's `/v1/fine-tunes`, judge-gated promotion, and more on-policy teachers.
 - Merge [lmdistill-py](https://github.com/goodput-dev/lmdistill-py) into this repository as the core framework: data collection, discovery, dataset generation, fine-tuning, LLM-as-judge evaluation and staged rollout as composable Python modules.
 - A config-driven experiment runner for files like `experiments/configs/example.yaml`, with seeded, reproducible runs and result exports.
 - Discovery that separates task families reliably, with clustering and embedding-model comparisons as experiments (silhouette, Davies-Bouldin, human coherence).
@@ -152,6 +169,7 @@ lmdistill turns traffic from proven workloads into candidates for smaller studen
 - Full configuration reference: [`config.example.yaml`](config.example.yaml) and [`documentation/docs/getting-started/configuration.md`](documentation/docs/getting-started/configuration.md).
 - CLI reference: `lmdistill --help`, `lmdistill <command> --help`, and [`documentation/docs/reference/cli.md`](documentation/docs/reference/cli.md).
 - Design notes: [`docs/`](docs/README.md).
+- Hosted training: [`docs/hosted-training.md`](docs/hosted-training.md) and [`docs/design/hosted-training.md`](docs/design/hosted-training.md).
 
 A minimal tenant that captures traffic and forwards it to an OpenAI-compatible upstream:
 

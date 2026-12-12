@@ -19,6 +19,11 @@ async fn main() -> Result<()> {
     // Parse CLI arguments
     let cli = Cli::parse();
 
+    // `lmdistill train ...` hands over to the Python training CLI before any setup.
+    if let Commands::Train { args } = &cli.command {
+        std::process::exit(cli_handlers::run_train(args));
+    }
+
     // Initialize tracing
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -91,6 +96,17 @@ async fn main() -> Result<()> {
             tracing::info!("Plugin command: {:?}", action);
             cli_handlers::handle_plugin_command(action, &cli.api_url).await?;
         }
+
+        Commands::Export {
+            tenant,
+            limit,
+            output,
+        } => {
+            cli_handlers::export_observations(&tenant, limit, output.as_deref(), &cli.api_url)
+                .await?;
+        }
+
+        Commands::Train { .. } => unreachable!("handled before setup"),
     }
 
     Ok(())

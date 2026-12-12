@@ -77,6 +77,29 @@ pub enum Commands {
         #[command(subcommand)]
         action: PluginAction,
     },
+
+    /// Export captured observations as JSON Lines (input for `lmdistill train dataset import`)
+    Export {
+        /// Tenant ID
+        #[arg(short, long, default_value = "default")]
+        tenant: String,
+
+        /// Only the most recent N observations
+        #[arg(long)]
+        limit: Option<usize>,
+
+        /// Output file (default: stdout)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+
+    /// Train students on hosted services (runs the Python `lmdistill-train`)
+    #[command(disable_help_flag = true)]
+    Train {
+        /// Arguments passed to `lmdistill-train`, e.g. `--backend tinker --config exp.yaml`
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]

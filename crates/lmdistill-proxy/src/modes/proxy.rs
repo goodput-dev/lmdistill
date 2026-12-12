@@ -179,6 +179,10 @@ pub async fn serve(
                 web::post().to(crate::management_handlers::trigger_clustering),
             )
             .route(
+                "/api/observations/export",
+                web::get().to(crate::management_handlers::export_observations),
+            )
+            .route(
                 "/api/tenants",
                 web::get().to(crate::management_handlers::list_tenants),
             )
