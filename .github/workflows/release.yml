@@ -67,14 +67,14 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y cmake libssl-dev pkg-config
 
-      # GCC 11 (the jammy default) cannot build numkong's NEON dot-product kernels
-      # (usearch dependency): "inlining failed ... target specific option mismatch".
-      - name: Use GCC 12 (aarch64 Linux)
+      # numkong (a usearch dependency) has int8 dot-product kernels that GCC rejects
+      # on aarch64 ("inlining failed ... target specific option mismatch", GCC 11 and 12).
+      # Turn them off; search still uses the NEON f32 kernels.
+      - name: Disable numkong SDOT kernels (aarch64 Linux)
         if: matrix.target == 'aarch64-unknown-linux-gnu'
         run: |
-          sudo apt-get install -y gcc-12 g++-12
-          echo "CC=gcc-12" >> "$GITHUB_ENV"
-          echo "CXX=g++-12" >> "$GITHUB_ENV"
+          echo "NK_TARGET_NEONSDOT=0" >> "$GITHUB_ENV"
+          echo "NK_TARGET_SVESDOT=0" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:

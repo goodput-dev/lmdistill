@@ -14,6 +14,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+# numkong (via usearch) has int8 dot-product kernels GCC rejects on arm64; they are
+# off here (the env vars are ignored on amd64). Search uses the NEON f32 kernels.
+ENV NK_TARGET_NEONSDOT=0 NK_TARGET_SVESDOT=0
 RUN cargo build --release --locked -p lmdistill --bin lmdistill
 
 FROM debian:bookworm-slim AS runtime
