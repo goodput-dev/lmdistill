@@ -276,7 +276,8 @@ pub fn run_train(args: &[String]) -> i32 {
         Ok(status) => status.code().unwrap_or(1),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             eprintln!(
-                "error: `lmdistill train` needs the Python package: pip install lmdistill \
+                "error: `lmdistill train` needs the Python package: \
+                 pip install 'lmdistill @ git+https://github.com/goodput-dev/lmdistill#subdirectory=python' \
                  (or `pip install -e python/` from a checkout); {} was not found on PATH",
                 program
             );

@@ -46,18 +46,18 @@ impl ConfigWatcher {
         let (tx, mut rx) = mpsc::channel::<Result<Event>>(100);
 
         // Create a watcher
+        // notify calls this from its own thread, outside the Tokio runtime, so it must
+        // not spawn tasks; a blocking send hands the event to the async handler below.
         let mut watcher = notify::recommended_watcher(move |res: Result<Event, notify::Error>| {
-            let tx = tx.clone();
-            tokio::spawn(async move {
-                let _ = tx
-                    .send(res.map_err(|e| anyhow::anyhow!("Watch error: {}", e)))
-                    .await;
-            });
+            let _ = tx.blocking_send(res.map_err(|e| anyhow::anyhow!("Watch error: {}", e)));
         })?;
 
-        // Watch the config file (or its parent directory)
+        // Watch the config file's parent directory ("." for a bare file name)
         let watch_path = if path.is_file() {
-            path.parent().unwrap_or(path)
+            match path.parent() {
+                Some(parent) if !parent.as_os_str().is_empty() => parent,
+                _ => Path::new("."),
+            }
         } else {
             path
         };

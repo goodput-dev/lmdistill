@@ -20,6 +20,22 @@ pub enum HookType {
 }
 
 impl HookType {
+    /// Every hook type, in declaration order.
+    pub const ALL: [HookType; 7] = [
+        Self::PreRoute,
+        Self::PostRoute,
+        Self::ModelSwitchPolicy,
+        Self::JudgeOverride,
+        Self::SyntheticGenerator,
+        Self::SyntheticGuard,
+        Self::SanitizeOverride,
+    ];
+
+    /// Parse a hook name such as `pre_route`.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|h| h.as_str() == name)
+    }
+
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::PreRoute => "pre_route",

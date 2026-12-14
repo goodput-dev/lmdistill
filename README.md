@@ -8,7 +8,7 @@
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-lmdistill.goodput.dev-c6ef3a.svg)](https://lmdistill.goodput.dev)
 
-[Website](https://lmdistill.goodput.dev) · [Docs](documentation/docs/index.md) · [Quickstart](#quickstart-in-60-seconds) · [Part of Goodput OSS](https://github.com/goodput-dev)
+[Website](https://lmdistill.goodput.dev) · [Docs](https://lmdistill.goodput.dev/docs/) · [Install](#install) · [Quickstart](#quickstart-in-60-seconds) · [Part of Goodput OSS](https://github.com/goodput-dev)
 
 </div>
 
@@ -28,6 +28,24 @@ Today the repository is a Rust workspace that implements the front half of that 
 - **Find candidate tasks without labelling:** the discovery job embeds captured prompts with `all-MiniLM-L6-v2` and clusters them with hierarchical DBSCAN, giving each cluster keywords, a size and a priority score.
 - **Run experiments offline:** point the proxy's upstream at [simllm](https://github.com/goodput-dev/simllm) and generate traffic with the bundled simulator, so experiments need no API keys and cost nothing.
 - **Extend it where the research is:** hooks for routing, judging and synthetic data are scriptable in Rhai, and each stage is a separate crate you can swap or call directly.
+
+## Install
+
+```bash
+# Prebuilt binary (Linux x86_64/aarch64 with glibc 2.35+, macOS x86_64/arm64), checksum-verified
+curl -fsSL https://raw.githubusercontent.com/goodput-dev/lmdistill/main/install.sh | sh
+
+# Homebrew
+brew install goodput-dev/tap/lmdistill
+
+# Docker (runs all-in-one on port 8000)
+docker pull ghcr.io/goodput-dev/lmdistill:latest
+
+# From source (needs Rust, cmake and OpenSSL headers)
+cargo install --locked --git https://github.com/goodput-dev/lmdistill lmdistill
+```
+
+Release archives and their `.sha256` files are on the [releases page](https://github.com/goodput-dev/lmdistill/releases). The first start downloads the `all-MiniLM-L6-v2` embedding model (about 90 MB) into `.fastembed_cache/`, or into `$FASTEMBED_CACHE_DIR` when set. Full guide: [lmdistill.goodput.dev/docs/install/](https://lmdistill.goodput.dev/docs/install/).
 
 ## Quickstart in 60 seconds
 
@@ -90,15 +108,17 @@ What runs today:
 | Plugins | Rhai scripts on hooks (`pre_route`, `post_route`, `model_switch_policy`, `judge_override`, synthetic data generation and guard), loaded and reloaded through `lmdistill plugin` or `/api/plugins` | `crates/lmdistill-plugin` |
 | Operations | `/health`, Prometheus `/metrics`, management API for tenants and clusters, config hot reload | `crates/lmdistill-proxy` |
 | Demo | `demo/simulate_traffic.py` sends real traffic through the proxy; `demo/demo.py` is a scripted terminal walkthrough of the intended pipeline (its numbers are illustrative, not measured) | `demo/` |
+| Experiments | `experiments/discovery.py` runs a seeded grid (request count x seed) of capture-then-discover runs against fresh proxies and plots families sent vs clusters found, latency and discovery time | `experiments/` |
 
 Known limitations, measured while preparing this README:
 
-- `lmdistill all-in-one` does not work yet: the forked proxy and worker processes open the same sled database and all but one fail to take its lock. Run `lmdistill proxy` and trigger discovery through the API instead.
-- Standalone `lmdistill worker` processes hit the same lock if they share the proxy's storage path, and the fine-tuning worker requires `OPENAI_API_KEY`.
+- `lmdistill all-in-one` runs the proxy and workers as tasks in one process. A standalone `lmdistill worker` opens the sled database itself, and sled allows one process per database, so run it only against storage no proxy is using (for example, to cluster a captured database offline).
+- The fine-tuning worker requires `OPENAI_API_KEY` and only starts with `all-in-one --num-workers 3` or more, or `worker -w finetune`.
+- The judge worker has no student model to compare against yet: it scores each captured response against itself, so its verdicts are a pipeline smoke test, not a quality measurement.
+- With the default settings, discovery merges the five simulated task families into one cluster (see `experiments/discovery.py`); separating them is an open research question.
 - Streaming requests are forwarded but not stored as observations.
-- The config hot-reload watcher crashes its thread when any file in the config file's directory changes, so keep the config in a directory of its own.
 - Each tenant has a `redaction_policy` setting, but it is stored only; prompts are captured in full.
-- `experiments/configs/example.yaml` documents the intended experiment format; there is no experiment runner yet. The hosted-training experiment files under `python/examples/` are the exception.
+- `experiments/configs/example.yaml` documents the intended experiment format; the runners today are `experiments/discovery.py` and, for hosted training, the files under `python/examples/`.
 - Hosted training is tested against mocks, a fake Tinker client and simllm only. No live provider run has been made from this repository; live runs need your own provider keys and are billed by the provider.
 
 ## Hosted training
@@ -145,7 +165,7 @@ lmdistill turns traffic from proven workloads into candidates for smaller studen
 
 ## Docs and configuration
 
-- Documentation site source: [`documentation/docs/`](documentation/docs/index.md) (published at [lmdistill.goodput.dev](https://lmdistill.goodput.dev)).
+- Documentation: [lmdistill.goodput.dev/docs](https://lmdistill.goodput.dev/docs/) (install, guides, configuration and CLI reference). Older MkDocs pages live in [`documentation/docs/`](documentation/docs/index.md).
 - Full configuration reference: [`config.example.yaml`](config.example.yaml) and [`documentation/docs/getting-started/configuration.md`](documentation/docs/getting-started/configuration.md).
 - CLI reference: `lmdistill --help`, `lmdistill <command> --help`, and [`documentation/docs/reference/cli.md`](documentation/docs/reference/cli.md).
 - Design notes: [`docs/`](docs/README.md).

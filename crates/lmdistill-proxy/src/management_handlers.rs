@@ -166,6 +166,34 @@ pub async fn get_cluster(
     Ok(HttpResponse::Ok().json(cluster))
 }
 
+/// DELETE /api/clusters/:cluster_id
+/// Delete one discovered cluster for a tenant
+pub async fn delete_cluster(
+    path: web::Path<(String,)>,
+    query: web::Query<TenantQuery>,
+    state: web::Data<Arc<AppState>>,
+) -> Result<HttpResponse, ActixError> {
+    let cluster_id = &path.0;
+    let tenant_id = TenantId::new(&query.tenant_id);
+
+    state
+        .metadata_store
+        .get_cluster(&tenant_id, cluster_id)
+        .map_err(actix_web::error::ErrorInternalServerError)?
+        .ok_or_else(|| actix_web::error::ErrorNotFound("Cluster not found"))?;
+    state
+        .metadata_store
+        .delete_cluster(&tenant_id, cluster_id)
+        .map_err(actix_web::error::ErrorInternalServerError)?;
+
+    tracing::info!("Deleted cluster {} for tenant {}", cluster_id, tenant_id.0);
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "status": "deleted",
+        "cluster_id": cluster_id,
+        "tenant_id": query.tenant_id,
+    })))
+}
+
 /// POST /api/clusters/trigger
 /// Trigger clustering analysis for a tenant
 pub async fn trigger_clustering(
@@ -435,15 +463,10 @@ pub async fn load_plugin(
         }
     };
 
-    // Read the plugin script
-    let script = std::fs::read_to_string(&body.path).map_err(|e| {
-        actix_web::error::ErrorInternalServerError(format!("Failed to read plugin: {}", e))
-    })?;
-
-    // Register the plugin
+    // Load the script from its path (kept for reload) and attach it to the hook
     state
         .plugin_engine
-        .register_plugin(&body.name, hook_type, &script)
+        .register_plugin_from_path(&body.name, hook_type, &body.path)
         .map_err(|e| {
             actix_web::error::ErrorInternalServerError(format!("Failed to register plugin: {}", e))
         })?;

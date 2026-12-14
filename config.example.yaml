@@ -27,16 +27,16 @@ routing:
       model: "gpt-4o-mini-ft-translate"
 
 # Plugin configuration
+# Each path is a Rhai script; its name is the file stem. `hooks` attaches loaded
+# scripts to hooks, and the script must define a function named after the hook.
+# The proxy runs pre_route and post_route; the other hooks are not called yet.
 plugins:
   enabled: false
   paths:
-    - plugins/litellm_pricing.rhai
-    - plugins/judge_override.rhai
+    - examples/plugins/block_secrets.rhai
   hooks:
-    model_switch_policy:
-      - litellm_pricing::advisor
-    judge_override:
-      - judge_override::custom_rules
+    pre_route:
+      - block_secrets
 
 # Tenant configurations
 tenants:
@@ -66,4 +66,5 @@ tenants:
         api_key: "${OPENAI_API_KEY}"
 
       anthropic:
+        provider_type: "anthropic"
         api_key: "${ANTHROPIC_API_KEY}"

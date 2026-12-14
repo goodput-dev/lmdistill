@@ -1,0 +1,15 @@
+target
+.git
+.github
+.fastembed_cache
+data
+logs
+conf
+simllm-data
+docs
+documentation
+demo
+experiments
+scripts
+*.md
+!README.md

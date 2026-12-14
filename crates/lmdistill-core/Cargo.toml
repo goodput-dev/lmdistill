@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage = "https://lmdistill.goodput.dev"
+description = "Core types for lmdistill (requests, observations, clusters, tenants)"
 
 [dependencies]
 serde.workspace = true

@@ -4,10 +4,13 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage = "https://lmdistill.goodput.dev"
+description = "Embeddings, semantic cache and cluster routing for lmdistill"
 
 [dependencies]
-lmdistill-core = { path = "../lmdistill-core" }
-lmdistill-storage = { path = "../lmdistill-storage" }
+lmdistill-core = { path = "../lmdistill-core", version = "0.1.0" }
+lmdistill-storage = { path = "../lmdistill-storage", version = "0.1.0" }
 serde.workspace = true
 serde_json.workspace = true
 fastembed.workspace = true

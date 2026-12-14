@@ -378,6 +378,20 @@ impl PluginEngine {
         Arc::clone(&self.metrics)
     }
 
+    /// Load a plugin script from a file and attach it to a hook (reloadable).
+    pub fn register_plugin_from_path<P: AsRef<Path>>(
+        &self,
+        name: &str,
+        hook_type: HookType,
+        path: P,
+    ) -> Result<()> {
+        // load_script records the path, so the plugin can be reloaded later.
+        self.load_script(name, path)?;
+        self.register_hook(hook_type, name.to_string());
+        tracing::info!("Registered plugin '{}' for hook {:?}", name, hook_type);
+        Ok(())
+    }
+
     /// Register a plugin from script content (combined load + hook registration)
     pub fn register_plugin(&self, name: &str, hook_type: HookType, script: &str) -> Result<()> {
         // Compile the script

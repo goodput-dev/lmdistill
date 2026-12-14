@@ -246,6 +246,8 @@ mod tests {
 
     #[test]
     fn test_record_request() {
+        // Tests run in parallel: make sure the registry is populated before exporting.
+        let _ = init_metrics();
         record_request("test", "gpt-4", "gpt-4o-mini", "pattern", 0.1);
         let output = export_metrics().unwrap();
         assert!(output.contains("lmdistill_requests_total"));
