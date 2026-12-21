@@ -198,6 +198,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+To release, add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md` and set the workspace version in `Cargo.toml`, merge to `main`, then tag and push `vX.Y.Z`. The release workflow uses that changelog section as the release notes; without it the GitHub Release and the crates.io publish don't run.
+
 Please report security issues privately through [GitHub security advisories](https://github.com/goodput-dev/lmdistill/security/advisories/new) rather than in public issues.
 
 MIT licence, © Goodput. See [LICENSE](LICENSE).
