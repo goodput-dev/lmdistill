@@ -21,5 +21,5 @@ parking_lot.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-lru = "0.16.3"
+lru = "0.19.2"
 regex.workspace = true
