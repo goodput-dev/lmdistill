@@ -52,8 +52,14 @@ def test_on_policy_needs_teacher(tmp_path: Path) -> None:
 
 
 def test_unknown_keys_are_errors(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match=r"hyperparameters.epoch"):
+    with pytest.raises(ConfigError, match=r"hyperparameters\.epoch"):
         config.load(write_config(tmp_path, BASE + "hyperparameters: {epoch: 3}\n"))
+
+
+def test_pricing_rejects_unknown_keys(tmp_path: Path) -> None:
+    body = BASE + "pricing: {train_per_mtk: 1.0}\n"
+    with pytest.raises(ConfigError, match=r"pricing.train_per_mtk"):
+        config.load(write_config(tmp_path, body))
 
 
 EXAMPLES = sorted((Path(__file__).parent.parent / "examples").glob("*.yaml"))
