@@ -2,7 +2,7 @@
 
 Prices change; every table carries the date it was read. Override any of
 them per experiment with ``pricing: {train_per_mtok: ..., sample_per_mtok: ...,
-prefill_per_mtok: ...}``. Estimates are estimates: they use a rough token count.
+prefill_per_mtok: ...}`. Estimates are estimates: they use a rough token count.
 """
 
 from __future__ import annotations
@@ -43,21 +43,38 @@ VERTEX: dict[str, TokenPrices] = {
 
 
 def lookup(
-    table: dict[str, TokenPrices], model: str, override: dict[str, float]
+    table: dict[str, TokenPrices], model: str, override: dict[str, float] | object
 ) -> TokenPrices | None:
-    if "train_per_mtok" in override:
-        return TokenPrices(
-            train=override["train_per_mtok"],
-            sample=override.get("sample_per_mtok", 0.0),
-            prefill=override.get("prefill_per_mtok", 0.0),
+    # ExperimentConfig.pricing is a strict Pydantic model. Accept a plain mapping too
+    # so callers and the standalone helper remain convenient to use.
+    if hasattr(override, "model_dump"):
+        override = override.model_dump(exclude_none=True)
+    if not isinstance(override, dict):
+        raise TypeError("pricing override must be a mapping")
+
+    prices = table.get(model)
+    if prices is None:
+        short = model.rsplit("/", 1)[-1].lower()
+        prices = next(
+            (
+                candidate
+                for key, candidate in table.items()
+                if key.rsplit("/", 1)[-1].lower() == short
+            ),
+            None,
         )
-    if model in table:
-        return table[model]
-    short = model.rsplit("/", 1)[-1].lower()
-    for key, prices in table.items():
-        if key.rsplit("/", 1)[-1].lower() == short:
-            return prices
-    return None
+
+    # An unknown model still needs a training price to produce an estimate.
+    if prices is None and "train_per_mtok" not in override:
+        return None
+    if prices is None:
+        prices = TokenPrices(train=override["train_per_mtok"])
+
+    return TokenPrices(
+        train=override.get("train_per_mtok", prices.train),
+        sample=override.get("sample_per_mtok", prices.sample),
+        prefill=override.get("prefill_per_mtok", prices.prefill),
+    )
 
 
 def usd(tokens: float, per_mtok: float) -> float:
