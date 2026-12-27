@@ -1,9 +1,9 @@
 """Experiment files (YAML).
 
-Secrets never live in the file. Keys that look like secrets (``api_key``,
-``token``, ``secret``, ``password``) are rejected; name the environment
-variable instead (``api_key_env: TEACHER_API_KEY``). Other string values may
-use ``${VAR}`` substitution.
+Secrets never live in the file. Keys that look like secrets (\`\`api_key\`\`,
+\`\`token\`\`, \`\`secret\`\`, \`\`password\`\`) are rejected; name the environment
+variable instead (\`\`api_key_env: TEACHER_API_KEY\`\`). Other string values may
+use \`\`\${VAR}\`\` substitution.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from lmdistill.errors import ConfigError
 from lmdistill.secrets import looks_like_secret_key
 
 Recipe = Literal["sft", "on_policy_distill", "dpo"]
-_ENV = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_ENV = re.compile(r"\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}")
 
 
 class _Strict(BaseModel):
@@ -73,6 +73,14 @@ class OutputConfig(_Strict):
     model_name: str | None = None
 
 
+class PricingConfig(_Strict):
+    """Optional USD per million token overrides used by cost estimates."""
+
+    train_per_mtok: float | None = Field(default=None, ge=0)
+    sample_per_mtok: float | None = Field(default=None, ge=0)
+    prefill_per_mtok: float | None = Field(default=None, ge=0)
+
+
 class ExperimentConfig(_Strict):
     name: str
     backend: str | None = None
@@ -84,7 +92,7 @@ class ExperimentConfig(_Strict):
     output: OutputConfig = Field(default_factory=OutputConfig)
     max_cost_usd: float | None = Field(default=None, gt=0)
     backend_options: dict[str, dict[str, Any]] = Field(default_factory=dict)
-    pricing: dict[str, float] = Field(default_factory=dict)
+    pricing: PricingConfig = Field(default_factory=PricingConfig)
 
     source_path: str | None = Field(default=None, exclude=True)
 
