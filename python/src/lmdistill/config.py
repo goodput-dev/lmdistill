@@ -1,9 +1,9 @@
 """Experiment files (YAML).
 
-Secrets never live in the file. Keys that look like secrets (\`\`api_key\`\`,
-\`\`token\`\`, \`\`secret\`\`, \`\`password\`\`) are rejected; name the environment
-variable instead (\`\`api_key_env: TEACHER_API_KEY\`\`). Other string values may
-use \`\`\${VAR}\`\` substitution.
+Secrets never live in the file. Keys that look like secrets (``api_key``,
+``token``, ``secret``, ``password``) are rejected; name the environment
+variable instead (``api_key_env: TEACHER_API_KEY``). Other string values may
+use ``${VAR}`` substitution.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from lmdistill.errors import ConfigError
 from lmdistill.secrets import looks_like_secret_key
 
 Recipe = Literal["sft", "on_policy_distill", "dpo"]
-_ENV = re.compile(r"\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}")
+_ENV = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
 class _Strict(BaseModel):
