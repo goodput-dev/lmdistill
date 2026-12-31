@@ -81,7 +81,8 @@ impl EmbeddingService {
         self.cache_misses.fetch_add(1, Ordering::Relaxed);
 
         // Generate embedding
-        let model = self.model.read();
+        // fastembed 5 takes &mut self for embed()
+        let mut model = self.model.write();
         let embeddings = model
             .embed(vec![truncated.clone()], None)
             .map_err(|e| Error::RoutingError(format!("Failed to generate embedding: {}", e)))?;
@@ -122,7 +123,8 @@ impl EmbeddingService {
         // Truncate all texts
         let truncated_texts: Vec<String> = texts.iter().map(|t| Self::truncate_text(t)).collect();
 
-        let model = self.model.read();
+        // fastembed 5 takes &mut self for embed()
+        let mut model = self.model.write();
         let embeddings = model
             .embed(truncated_texts.clone(), None)
             .map_err(|e| Error::RoutingError(format!("Failed to generate embeddings: {}", e)))?;
@@ -196,7 +198,8 @@ impl EmbeddingServiceHandle {
         }
 
         // Generate embedding
-        let model = self.model.read();
+        // fastembed 5 takes &mut self for embed()
+        let mut model = self.model.write();
         let embeddings = model
             .embed(vec![truncated.clone()], None)
             .map_err(|e| Error::RoutingError(format!("Failed to generate embedding: {}", e)))?;

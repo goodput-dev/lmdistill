@@ -41,7 +41,7 @@ usearch = "2.16"
 rhai = { version = "1.20", features = ["sync", "serde", "metadata"] }
 
 # HTTP client
-reqwest = { version = "0.13", features = ["json", "stream", "multipart"] }
+reqwest = { version = "0.13", features = ["json", "stream", "multipart", "query"] }
 
 # Messaging
 async-nng = "0.2"
