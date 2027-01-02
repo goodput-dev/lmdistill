@@ -34,28 +34,28 @@ rkyv = "0.8"
 sled = "0.34"
 
 # Embeddings and vector search
-fastembed = "4.3"
+fastembed = "8.1"
 usearch = "2.16"
 
 # Scripting
 rhai = { version = "1.20", features = ["sync", "serde", "metadata"] }
 
 # HTTP client
-reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
+reqwest = { version = "0.13", features = ["json", "stream", "multipart"] }
 
 # Messaging
 async-nng = "0.2"
 nng = "1.0"
 
 # Clustering
-linfa = "0.7"
+linfa = "0.8"
 linfa-clustering = "0.7"
-ndarray = "0.16"
+ndarray = "0.17"
 
 # Logging and metrics
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
-prometheus = "0.13"
+prometheus = "0.14"
 
 # Error handling
 anyhow = "1.0"
@@ -65,10 +65,10 @@ thiserror = "2.0"
 uuid = { version = "1.11", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 dashmap = "6.1"
-parking_lot = "0.12"
+parking_lot = "0.13"
 serde_yaml = "0.9"
 regex = "1.11"
-notify = "6.1"
+notify = "9.0"
 url = "2.5"
 
 [profile.release]
