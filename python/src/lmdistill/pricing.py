@@ -45,19 +45,24 @@ VERTEX: dict[str, TokenPrices] = {
 def lookup(
     table: dict[str, TokenPrices], model: str, override: dict[str, float]
 ) -> TokenPrices | None:
-    if "train_per_mtok" in override:
-        return TokenPrices(
-            train=override["train_per_mtok"],
-            sample=override.get("sample_per_mtok", 0.0),
-            prefill=override.get("prefill_per_mtok", 0.0),
-        )
-    if model in table:
-        return table[model]
-    short = model.rsplit("/", 1)[-1].lower()
-    for key, prices in table.items():
-        if key.rsplit("/", 1)[-1].lower() == short:
-            return prices
-    return None
+    base = table.get(model)
+    if base is None:
+        short = model.rsplit("/", 1)[-1].lower()
+        for key, prices in table.items():
+            if key.rsplit("/", 1)[-1].lower() == short:
+                base = prices
+                break
+    if not override:
+        return base
+    if base is None:
+        if "train_per_mtok" not in override:
+            return None
+        base = TokenPrices(train=override["train_per_mtok"])
+    return TokenPrices(
+        train=override.get("train_per_mtok", base.train),
+        sample=override.get("sample_per_mtok", base.sample),
+        prefill=override.get("prefill_per_mtok", base.prefill),
+    )
 
 
 def usd(tokens: float, per_mtok: float) -> float:

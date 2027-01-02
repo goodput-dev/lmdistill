@@ -204,6 +204,8 @@ Rates were read from the providers' pages on 2026-12-12 and change often. Check 
 - **Together:** from its `estimate-price` API.
 - **Others:** from the `pricing.train_per_mtok` value in your experiment file.
 
+Each of `pricing.train_per_mtok`, `pricing.sample_per_mtok` and `pricing.prefill_per_mtok` can be overridden on its own in your experiment file; the fields you leave out keep their table values. Unknown keys under `pricing:` are rejected when the file loads.
+
 The token counts behind every estimate are approximate (about 4 characters per token). For on-policy distillation the estimate is an upper bound, because it assumes every sample uses `max_tokens`.
 
 ## Development

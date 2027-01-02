@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `--dry-run` now honors individual pricing overrides, merging each field; unknown pricing keys are a config error (#47).
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

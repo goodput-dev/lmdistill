@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from lmdistill.errors import ConfigError
 from lmdistill.secrets import looks_like_secret_key
@@ -87,6 +87,18 @@ class ExperimentConfig(_Strict):
     pricing: dict[str, float] = Field(default_factory=dict)
 
     source_path: str | None = Field(default=None, exclude=True)
+
+    @field_validator("pricing")
+    @classmethod
+    def _pricing_keys(cls, value: dict[str, float]) -> dict[str, float]:
+        valid = {"train_per_mtok", "sample_per_mtok", "prefill_per_mtok"}
+        unknown = sorted(set(value) - valid)
+        if unknown:
+            raise ValueError(
+                f"pricing: unknown key(s) {', '.join(unknown)}; "
+                f"valid keys are {', '.join(sorted(valid))}"
+            )
+        return value
 
     @model_validator(mode="after")
     def _recipe_needs(self) -> ExperimentConfig:
