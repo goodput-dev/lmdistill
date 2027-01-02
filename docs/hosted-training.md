@@ -77,6 +77,11 @@ hyperparameters:
   learning_rate: 0.0002
   lora_rank: 32
 max_cost_usd: 25
+# Optional component-level pricing overrides. Omitted values keep provider defaults.
+pricing:
+  train_per_mtok: 0.44
+  sample_per_mtok: 0.60
+  prefill_per_mtok: 0.195
 backend_options:
   tinker: {}
 ```

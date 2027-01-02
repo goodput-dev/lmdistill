@@ -73,6 +73,14 @@ class OutputConfig(_Strict):
     model_name: str | None = None
 
 
+class PricingConfig(_Strict):
+    """Optional USD per million token overrides used by cost estimates."""
+
+    train_per_mtok: float | None = Field(default=None, ge=0)
+    sample_per_mtok: float | None = Field(default=None, ge=0)
+    prefill_per_mtok: float | None = Field(default=None, ge=0)
+
+
 class ExperimentConfig(_Strict):
     name: str
     backend: str | None = None
@@ -84,7 +92,7 @@ class ExperimentConfig(_Strict):
     output: OutputConfig = Field(default_factory=OutputConfig)
     max_cost_usd: float | None = Field(default=None, gt=0)
     backend_options: dict[str, dict[str, Any]] = Field(default_factory=dict)
-    pricing: dict[str, float] = Field(default_factory=dict)
+    pricing: PricingConfig = Field(default_factory=PricingConfig)
 
     source_path: str | None = Field(default=None, exclude=True)
 
