@@ -4,7 +4,7 @@ This guide covers how to install LMDistill on your system.
 
 ## Prerequisites
 
-- **Rust 1.70+**: LMDistill is written in Rust and requires a recent toolchain
+- **Rust 1.89+**: LMDistill is written in Rust. The workspace declares `rust-version = "1.89"`
 - **OpenSSL**: Required for HTTPS connections
 - **pkg-config**: For native dependency linking
 
@@ -20,7 +20,7 @@ source ~/.cargo/env
 Verify the installation:
 
 ```bash
-rustc --version  # Should be 1.70.0 or later
+rustc --version  # Should be 1.89.0 or later
 cargo --version
 ```
 
