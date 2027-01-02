@@ -92,9 +92,10 @@ Run proxy and workers together (single machine deployment).
 lmdistill all-in-one [OPTIONS]
 
 Options:
-  -b, --bind <BIND>              Bind address [default: 127.0.0.1:8000]
-  -n, --num-workers <NUM>        Number of worker processes [default: 2]
-  -h, --help                     Print help
+  -b, --bind <BIND>                    Bind address for proxy [default: 127.0.0.1:8000]
+  -n, --num-workers <NUM>              Number of workers to start, in order: cluster, judge, finetune, snapshot [default: 2]
+      --cluster-interval <SECONDS>     Seconds between clustering runs (the first run starts immediately) [default: 300]
+  -h, --help                           Print help
 ```
 
 **Examples:**

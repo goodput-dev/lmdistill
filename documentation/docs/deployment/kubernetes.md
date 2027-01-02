@@ -131,7 +131,7 @@ spec:
     spec:
       containers:
         - name: proxy
-          image: lmdistill/lmdistill:latest
+          image: ghcr.io/goodput-dev/lmdistill:latest
           args: ["proxy", "--bind", "0.0.0.0:8000"]
           ports:
             - containerPort: 8000
@@ -204,7 +204,7 @@ spec:
     spec:
       containers:
         - name: worker
-          image: lmdistill/lmdistill:latest
+          image: ghcr.io/goodput-dev/lmdistill:latest
           args: ["worker", "--worker-type", "all", "--proxy", "lmdistill-proxy:8000"]
           env:
             - name: OPENAI_API_KEY

@@ -6,51 +6,24 @@ Deploy LMDistill using Docker containers.
 
 ### Using Pre-built Image
 
+Images for `linux/amd64` and `linux/arm64` are published to GitHub Container Registry by each tagged release, starting with `v0.1.0`:
+
 ```bash
 docker run -d \
   --name lmdistill \
   -p 8000:8000 \
   -v lmdistill-data:/data \
   -e OPENAI_API_KEY="sk-..." \
-  lmdistill/lmdistill:latest
+  ghcr.io/goodput-dev/lmdistill:latest
 ```
 
 ### Building from Source
 
-```dockerfile
-# Dockerfile
-FROM rust:1.75-bookworm as builder
-
-WORKDIR /app
-COPY . .
-
-RUN cargo build --release
-
-FROM debian:bookworm-slim
-
-RUN apt-get update && apt-get install -y \
-    ca-certificates \
-    libssl3 \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=builder /app/target/release/lmdistill /usr/local/bin/
-
-# Create non-root user
-RUN useradd -m -u 1000 lmdistill
-USER lmdistill
-
-WORKDIR /data
-VOLUME /data
-
-EXPOSE 8000
-
-ENTRYPOINT ["lmdistill"]
-CMD ["all-in-one", "--bind", "0.0.0.0:8000"]
-```
-
-Build and run:
+The repository's root `Dockerfile` builds the release binary and packages it on `debian:bookworm-slim`. Build and run it from a checkout:
 
 ```bash
+git clone https://github.com/goodput-dev/lmdistill.git
+cd lmdistill
 docker build -t lmdistill:local .
 docker run -d -p 8000:8000 -e OPENAI_API_KEY="sk-..." lmdistill:local
 ```
@@ -65,7 +38,7 @@ version: '3.8'
 
 services:
   lmdistill:
-    image: lmdistill/lmdistill:latest
+    image: ghcr.io/goodput-dev/lmdistill:latest
     ports:
       - "8000:8000"
     volumes:
@@ -94,7 +67,7 @@ version: '3.8'
 
 services:
   lmdistill:
-    image: lmdistill/lmdistill:latest
+    image: ghcr.io/goodput-dev/lmdistill:latest
     ports:
       - "8000:8000"
     volumes:
@@ -151,7 +124,7 @@ version: '3.8'
 
 services:
   proxy:
-    image: lmdistill/lmdistill:latest
+    image: ghcr.io/goodput-dev/lmdistill:latest
     command: ["proxy", "--bind", "0.0.0.0:8000"]
     ports:
       - "8000:8000"
@@ -162,7 +135,7 @@ services:
     restart: unless-stopped
 
   worker-cluster:
-    image: lmdistill/lmdistill:latest
+    image: ghcr.io/goodput-dev/lmdistill:latest
     command: ["worker", "--worker-type", "cluster", "--proxy", "proxy:8000"]
     volumes:
       - shared-data:/data
@@ -171,7 +144,7 @@ services:
     restart: unless-stopped
 
   worker-judge:
-    image: lmdistill/lmdistill:latest
+    image: ghcr.io/goodput-dev/lmdistill:latest
     command: ["worker", "--worker-type", "judge", "--proxy", "proxy:8000"]
     volumes:
       - shared-data:/data
@@ -182,7 +155,7 @@ services:
     restart: unless-stopped
 
   worker-finetune:
-    image: lmdistill/lmdistill:latest
+    image: ghcr.io/goodput-dev/lmdistill:latest
     command: ["worker", "--worker-type", "finetune", "--proxy", "proxy:8000"]
     volumes:
       - shared-data:/data
@@ -358,7 +331,7 @@ docker-compose up -d --scale worker-cluster=3
 ```yaml
 services:
   proxy:
-    image: lmdistill/lmdistill:latest
+    image: ghcr.io/goodput-dev/lmdistill:latest
     deploy:
       replicas: 2
       update_config:
@@ -399,7 +372,7 @@ docker-compose exec lmdistill lmdistill cluster list --tenant default
 docker logs lmdistill
 
 # Interactive shell
-docker run -it --entrypoint /bin/bash lmdistill/lmdistill:latest
+docker run -it --entrypoint /bin/bash ghcr.io/goodput-dev/lmdistill:latest
 ```
 
 ### Permission Issues
